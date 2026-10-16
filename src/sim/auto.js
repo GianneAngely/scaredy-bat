@@ -1,23 +1,91 @@
-// Test pilot for ?auto and Node tests: flies the level's waypoints with the keyboard scheme and pings sparingly.
+// Test pilot for ?auto and Node tests. Plans a path over air tiles (Dijkstra, avoiding spider threads and
+// stalactite drop zones where it can), flies it with the keyboard scheme, and pings sparingly.
 (function (root) {
   "use strict";
   const SB = root.SB = root.SB || {};
 
+  function costMap(w) {
+    const L = w.L, cost = new Float32Array(L.w * L.h).fill(1);
+    for (let r = 0; r < L.h; r++) for (let c = 0; c < L.w; c++) {
+      const i = r * L.w + c;
+      if (L.solid[i]) { cost[i] = Infinity; continue; }
+      // stay off walls: corners clip the bat box
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => w.solidAt(c + dc, r + dr))) cost[i] += 2;
+    }
+    for (const s of L.spiders) for (let r = Math.floor(s.top / SB.C.T); r <= s.r + 1; r++) for (let dc = -1; dc <= 1; dc++) {
+      const c = s.c + dc;
+      if (c >= 0 && c < L.w && r < L.h && !L.solid[r * L.w + c]) cost[r * L.w + c] += dc ? 6 : 40;
+    }
+    // a stalactite falls on whoever lingers under it: cross its column, don't fly along it
+    for (const s of L.stal) {
+      cost[s.r * L.w + s.c] += 40;
+      for (let r = s.r + 1; r < L.h && r <= s.r + SB.C.STAL_REACH && !L.solid[r * L.w + s.c]; r++) cost[r * L.w + s.c] += r === s.r + 1 ? 30 : 6;
+    }
+    for (const d of L.drips) for (let r = d.r; r < L.h && !L.solid[r * L.w + d.c]; r++) cost[r * L.w + d.c] += 3;
+    return cost;
+  }
+
+  function path(w, cost, from, to) {
+    const L = w.L, T = SB.C.T, n = L.w * L.h;
+    const idx = (p) => Math.floor(p.y / T) * L.w + Math.floor(p.x / T);
+    const s = idx(from), g = idx(to), dist = new Float32Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+    dist[s] = 0;
+    const open = [s];
+    while (open.length) {
+      let bi = 0;
+      for (let i = 1; i < open.length; i++) if (dist[open[i]] < dist[open[bi]]) bi = i;
+      const u = open[bi];
+      open[bi] = open[open.length - 1]; open.pop();
+      if (done[u]) continue;
+      done[u] = 1;
+      if (u === g) break;
+      const uc = u % L.w, ur = (u / L.w) | 0;
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const c = uc + dc, r = ur + dr;
+        if (c < 0 || r < 0 || c >= L.w || r >= L.h) continue;
+        const v = r * L.w + c, nd = dist[u] + cost[v];
+        if (nd < dist[v]) { dist[v] = nd; prev[v] = u; open.push(v); }
+      }
+    }
+    if (dist[g] === Infinity) return null;
+    const out = [];
+    for (let u = g; u !== -1; u = prev[u]) out.push({ x: (u % L.w + 0.5) * T, y: (((u / L.w) | 0) + 0.5) * T });
+    return out.reverse();
+  }
+
+  SB.planPath = (w, from, to) => path(w, costMap(w), from, to);
   SB.autoPilot = function (world) {
-    const T = SB.C.T, pts = world.def.auto.map(([c, r]) => ({ x: (c + 0.5) * T, y: (r + 0.5) * T }));
-    const st = { i: 0, lastPing: -99 };
+    const T = SB.C.T, cost = costMap(world);
+    const st = { lastPing: -99, route: null, replan: 0, goal: null };
     return function intent() {
-      const b = world.bat, wp = pts[Math.min(st.i, pts.length - 1)];
-      if (Math.hypot(wp.x - b.x, wp.y - b.y) < 40 && st.i < pts.length - 1) st.i++;
-      // wait for the line to catch up before turning back home
-      const line = world.line(), far = line.some((f) => Math.abs(f.x - b.x) > 260);
-      const dx = wp.x - b.x;
-      const it = { mode: "flap", mx: far ? 0 : Math.abs(dx) > 16 ? Math.sign(dx) : 0, my: 0, hold: false, flap: false, ping: false };
-      if (b.y > wp.y + 8 && b.vy > -40) it.flap = true;
-      const lost = world.friends.find((f) => !f.found && Math.hypot(f.x - b.x, f.y - b.y) < 300);
-      const quiet = world.t - st.lastPing > 5;
-      if ((world.pingsUsed === 0 && world.t > 0.5) || (lost && quiet)) { it.ping = true; st.lastPing = world.t; }
-      st.wp = st.i;
+      const w = world, b = w.bat;
+      const line = w.line();
+      const lost = w.friends.filter((f) => f.state === "lost");
+      // goal: nearest lost friend, else the nest
+      let goal;
+      if (lost.length) {
+        const f = lost.reduce((a, c) => (Math.hypot(c.x - b.x, c.y - b.y) < Math.hypot(a.x - b.x, a.y - b.y) ? c : a));
+        goal = { x: f.x, y: f.y - (SB.KINDS[f.kind].move === "walk" ? 4 : 0) };
+      } else goal = { x: w.L.nest.x, y: w.L.nest.y - T * 0.5 };
+      if (w.t >= st.replan || !st.route || st.goal?.x !== goal.x || st.goal?.y !== goal.y) {
+        st.route = path(w, cost, b, goal) || [goal];
+        st.goal = goal;
+        st.replan = w.t + 0.3;
+      }
+      // aim two tiles ahead on the route
+      let k = 0;
+      st.route.forEach((p, i) => { if (Math.hypot(p.x - b.x, p.y - b.y) < Math.hypot(st.route[k].x - b.x, st.route[k].y - b.y)) k = i; });
+      const aim = st.route[Math.min(k + 2, st.route.length - 1)];
+      // wait for walkers that fell behind, and for a spider right ahead to climb away
+      const behind = line.some((f) => (SB.KINDS[f.kind].move === "walk" ? Math.abs(f.x - b.x) : Math.hypot(f.x - b.x, f.y - b.y)) > 300);
+      const spider = w.spiders.some((s) => Math.abs(s.x - aim.x) < T * 1.6 && Math.abs(s.x - b.x) > T * 0.7 && Math.abs(s.x - b.x) < T * 2.5 && b.y + SB.C.BAT_HH > s.top && s.y + SB.C.SPIDER_R + 10 > b.y - SB.C.BAT_HH && Math.sign(s.x - b.x) === Math.sign(aim.x - b.x));
+      const dx = aim.x - b.x;
+      const it = { mode: "flap", mx: behind || spider ? 0 : Math.abs(dx) > 10 ? Math.sign(dx) : 0, my: 0, hold: false, flap: false, ping: false };
+      const wantY = behind || spider ? Math.min(b.y, aim.y) : aim.y;
+      if (b.y > wantY + 6 && b.vy > -60) it.flap = true;
+      const near = w.friends.some((f) => !f.found && Math.hypot(f.x - b.x, f.y - b.y) < SB.C.PING_R * 0.85);
+      if ((w.pingsUsed === 0 && w.t > 0.5) || (near && w.t - st.lastPing > 3)) { it.ping = true; st.lastPing = w.t; }
+      it.aim = aim;
       return it;
     };
   };

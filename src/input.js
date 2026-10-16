@@ -1,5 +1,5 @@
 // Three control schemes turn into one intent per sim step: { mode, mx, my, flap, hold, ping, steer }.
-//   keys: WASD / arrows fly (W/Up flaps, hold to hover), Space pings
+//   keys: WASD / arrows fly (W/Up flaps, hold to hover), Space pings; on a touch screen, four on-screen buttons
 //   tap:  tap = flap with a forward drift, press-and-hold 0.3 s = ping
 //   drag: hold and drag toward where Pip should fly, quick tap = ping
 (function (root) {
@@ -8,6 +8,7 @@
   const MODE = { keys: "flap", tap: "drift", drag: "steer" };
   SB.SCHEMES = ["keys", "tap", "drag"];
   SB.SCHEME_LABEL = { keys: "Keys: arrows fly, Space pings", tap: "One button: tap flaps, hold pings", drag: "Drag: drag to fly, tap pings" };
+  SB.touch = () => matchMedia("(pointer: coarse)").matches || new URLSearchParams(location.search).has("buttons");
 
   class Input {
     constructor(scene, scheme) {
@@ -16,37 +17,66 @@
       this.flapQ = false;
       this.pingQ = false;
       this.down = null;
+      this.btns = { left: null, right: null, up: null, ping: null }; // pointer id holding each on-screen button
+      this.btnPos = {};
+      scene.input.addPointer(3);
       const kb = scene.input.keyboard;
       this.k = kb.addKeys("LEFT,RIGHT,UP,DOWN,A,D,W,S,SPACE");
       kb.on("keydown-UP", () => (this.flapQ = true));
       kb.on("keydown-W", () => (this.flapQ = true));
       kb.on("keydown-SPACE", () => (this.pingQ = true));
       scene.input.on("pointerdown", (p) => {
+        const b = this.buttonAt(p);
+        if (b) {
+          this.btns[b] = p.id;
+          if (b === "up") this.flapQ = true;
+          if (b === "ping") this.pingQ = true;
+          return;
+        }
         if (scene.uiHit?.(p)) return;
-        this.down = { t: scene.time.now, x: p.x, y: p.y, moved: false, pinged: false };
+        this.down = { id: p.id, t: scene.time.now, x: p.x, y: p.y, moved: false, pinged: false };
         if (this.scheme === "tap") this.flapQ = true;
       });
       scene.input.on("pointermove", (p) => {
-        if (this.down && Math.hypot(p.x - this.down.x, p.y - this.down.y) > 14) this.down.moved = true;
+        if (this.down?.id === p.id && Math.hypot(p.x - this.down.x, p.y - this.down.y) > 14) this.down.moved = true;
       });
-      scene.input.on("pointerup", () => {
+      const up = (p) => {
+        for (const b in this.btns) if (this.btns[b] === p.id) this.btns[b] = null;
         const d = this.down;
+        if (!d || d.id !== p.id) return;
         this.down = null;
-        if (d && this.scheme === "drag" && !d.moved && this.scene.time.now - d.t < 250) this.pingQ = true;
-      });
+        if (this.scheme === "drag" && !d.moved && this.scene.time.now - d.t < 250) this.pingQ = true;
+      };
+      scene.input.on("pointerup", up);
+      scene.input.on("pointerupoutside", up);
+    }
+
+    get showButtons() { return this.scheme === "keys" && SB.touch(); }
+
+    // on-screen buttons for the keys scheme on phones: left/right bottom-left, flap/ping bottom-right
+    layout(W, H) {
+      const r = Math.max(34, Math.min(56, Math.min(W, H) * 0.09)), m = r * 1.35;
+      this.btnR = r;
+      this.btnPos = { left: [m, H - m], right: [m * 2.75, H - m], up: [W - m * 2.5, H - m], ping: [W - m, H - m * 1.9] };
+    }
+
+    buttonAt(p) {
+      if (!this.showButtons) return null;
+      for (const b in this.btnPos) if (Math.hypot(p.x - this.btnPos[b][0], p.y - this.btnPos[b][1]) < this.btnR * 1.15) return b;
+      return null;
     }
 
     // batScreen: Pip's position on screen, for drag steering
     intent(batScreen) {
-      const k = this.k, it = { mode: MODE[this.scheme], mx: 0, my: 0, flap: this.flapQ, hold: false, ping: this.pingQ, steer: null };
+      const k = this.k, B = this.btns, it = { mode: MODE[this.scheme], mx: 0, my: 0, flap: this.flapQ, hold: false, ping: this.pingQ, steer: null };
       this.flapQ = this.pingQ = false;
-      it.mx = (k.RIGHT.isDown || k.D.isDown ? 1 : 0) - (k.LEFT.isDown || k.A.isDown ? 1 : 0);
+      it.mx = (k.RIGHT.isDown || k.D.isDown || B.right !== null ? 1 : 0) - (k.LEFT.isDown || k.A.isDown || B.left !== null ? 1 : 0);
       it.my = k.DOWN.isDown || k.S.isDown ? 1 : 0;
-      it.hold = k.UP.isDown || k.W.isDown;
+      it.hold = k.UP.isDown || k.W.isDown || B.up !== null;
       const d = this.down, now = this.scene.time.now;
       if (d && this.scheme === "tap" && !d.pinged && now - d.t >= 300) { d.pinged = true; it.ping = true; }
       if (d && this.scheme === "drag" && (d.moved || now - d.t > 200)) {
-        const p = this.scene.input.activePointer;
+        const p = this.scene.input.manager.pointers.find((q) => q.id === d.id) || this.scene.input.activePointer;
         it.steer = { x: p.x - batScreen.x, y: p.y - batScreen.y };
       }
       // keyboard still steers in drag mode
@@ -58,7 +88,7 @@
   SB.Input = Input;
   SB.defaultScheme = () => {
     try { const s = localStorage.getItem("scaredybat.scheme"); if (SB.SCHEMES.includes(s)) return s; } catch { /* private mode */ }
-    return matchMedia("(pointer: coarse)").matches ? "drag" : "keys";
+    return SB.touch() ? "drag" : "keys";
   };
   SB.saveScheme = (s) => { try { localStorage.setItem("scaredybat.scheme", s); } catch { /* private mode */ } };
 })(window);

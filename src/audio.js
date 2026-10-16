@@ -40,6 +40,14 @@
     bump() { tone("sawtooth", 300, 90, 0, 0.35, 0.12); tone("square", 1500, 2400, 0.05, 0.12, 0.04); },
     home() { [0, 0.12, 0.24].forEach((a, i) => tone("sine", [784, 988, 1175][i], [784, 988, 1175][i], a, 0.3, 0.15, 0.3)); },
     mushroom() { tone("sine", 523, 1046, 0, 0.5, 0.12, 0.6); },
+    click() { tone("triangle", 700, 900, 0, 0.07, 0.07); },
+    shake() { tone("square", 90, 70, 0, 0.4, 0.04); },
+    crash() { tone("sawtooth", 200, 60, 0, 0.3, 0.1); },
+    spider() { [0, 0.07].forEach((a) => tone("square", 1800, 2600, a, 0.06, 0.05)); },
+    douse() { tone("sine", 900, 300, 0, 0.35, 0.12); },
+    splash() { tone("sine", 1400, 2200, 0, 0.05, 0.02, 0.5); },
+    firefly() { [0, 0.06, 0.12].forEach((a, i) => tone("sine", 1568 + i * 200, 1568 + i * 200, a, 0.15, 0.06, 0.4)); },
+    gust() { tone("sawtooth", 120, 90, 0, 0.6, 0.015); },
     clear() { [523, 659, 784, 1046].forEach((f, i) => tone("triangle", f, f, i * 0.13, 0.5, 0.15, 0.4)); },
   };
 

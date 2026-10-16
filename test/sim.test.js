@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 require("../src/sim/world.js");
 require("../src/sim/auto.js");
-require("../src/levels/area1.js");
+for (let a = 1; a <= 4; a++) require(`../src/levels/area${a}.js`);
 const { SB } = globalThis;
 const DT = 1 / 60;
 
@@ -41,8 +41,8 @@ test("bump sends pip to checkpoint and the last friend back home", () => {
   w.step(DT, { ping: true });
   run(w, () => ({}), 0.5);
   assert.strictEqual(f.state, "line");
-  const h = w.L.hazards[0];
-  Object.assign(w.bat, { x: h.x, y: h.y + 20, vx: 0, vy: 0 });
+  const h = w.stal[0];
+  Object.assign(w.bat, { x: h.x, y: h.y0 + 20, vx: 0, vy: 0 });
   w.step(DT, {});
   assert.strictEqual(w.bumps, 1);
   assert.strictEqual(f.state, "lost");
@@ -50,13 +50,15 @@ test("bump sends pip to checkpoint and the last friend back home", () => {
   assert.deepStrictEqual([w.bat.x, w.bat.y], [w.checkpoint.x, w.checkpoint.y]);
 });
 
-test("test pilot clears every level with 3 stars", () => {
-  for (const def of SB.LEVELS) {
-    const w = new SB.World(def);
-    const pilot = SB.autoPilot(w);
-    run(w, pilot, 120);
-    const f = w.friends.map((x) => `${x.id}:${x.state}@${Math.round(x.x / 48)},${Math.round(x.y / 48)}${x.stuck ? " stuck" : ""}`);
-    assert.ok(w.done, `${def.name} not cleared; t=${w.t.toFixed(1)} bat ${Math.round(w.bat.x / 48)},${Math.round(w.bat.y / 48)} friends ${f}`);
-    assert.strictEqual(w.stars, 3, `${def.name}: pings ${w.pingsUsed} bumps ${w.bumps}`);
-  }
+test("20 levels in 4 areas", () => {
+  assert.strictEqual(SB.LEVELS.length, 20);
+  assert.deepStrictEqual(SB.LEVELS.map((l) => l.area), [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3]);
 });
+
+SB.LEVELS.forEach((def, i) => test(`pilot clears level ${i + 1} "${def.name}" with 3 stars`, () => {
+  const w = new SB.World(def);
+  run(w, SB.autoPilot(w), 180);
+  const f = w.friends.map((x) => `${x.kind}:${x.state}@${Math.round(x.x / 48)},${Math.round(x.y / 48)}${x.stuck ? " stuck" : ""}`);
+  assert.ok(w.done, `not cleared; t=${w.t.toFixed(1)} bat ${Math.round(w.bat.x / 48)},${Math.round(w.bat.y / 48)} friends ${f}`);
+  assert.strictEqual(w.stars, 3, `pings ${w.pingsUsed}/${def.target} bumps ${w.bumps}`);
+}));
