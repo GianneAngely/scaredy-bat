@@ -1,0 +1,80 @@
+// Real input check for the three control schemes: sends CDP key/mouse events to headless Chrome and reads the sim.
+// node tools/input-test.mjs
+import { spawn } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const url = `file://${resolve(import.meta.dirname, "../index.html")}?go`;
+const port = 9300 + Math.floor(Math.random() * 500);
+const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", [
+  "--headless=new", "--allow-file-access-from-files", `--remote-debugging-port=${port}`,
+  `--user-data-dir=${mkdtempSync(join(tmpdir(), "sb-"))}`, "--window-size=1280,720", "about:blank",
+], { stdio: "ignore" });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let fails = 0;
+try {
+  let page;
+  for (let i = 0; i < 50 && !page; i++) {
+    try { page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page"); } catch { await sleep(200); }
+  }
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let seq = 0;
+  const pending = new Map();
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id) { pending.get(m.id)?.(m); pending.delete(m.id); }
+    if (m.method === "Runtime.exceptionThrown") { fails++; console.log("EXCEPTION", m.params.exceptionDetails.exception?.description); }
+  };
+  const send = (method, params = {}) => new Promise((r) => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const ev = async (expr) => (await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true })).result.result.value;
+  const KEYS = { ArrowRight: 39, ArrowUp: 38, " ": 32 };
+  const key = async (k, type) => send("Input.dispatchKeyEvent", { type, key: k, code: k === " " ? "Space" : k, windowsVirtualKeyCode: KEYS[k], nativeVirtualKeyCode: KEYS[k] });
+  const tapKey = async (k) => { await key(k, "keyDown"); await sleep(40); await key(k, "keyUp"); };
+  const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+  const state = () => ev("JSON.stringify({x:SB.play.w.bat.x|0,y:SB.play.w.bat.y|0,p:SB.play.w.pingsUsed})").then(JSON.parse);
+  const batScreen = () => ev("(()=>{const s=SB.play,c=s.cameras.main,b=s.w.bat;return JSON.stringify([(b.x-c.worldView.x)*c.zoom,(b.y-c.worldView.y)*c.zoom])})()").then(JSON.parse);
+  const check = (name, ok, info) => { if (!ok) fails++; console.log(ok ? "PASS" : "FAIL", name, JSON.stringify(info)); };
+  const scheme = async (s) => { await ev(`SB.saveScheme('${s}'); SB.play.restart()`); await sleep(1500); };
+
+  await send("Runtime.enable");
+  await send("Page.navigate", { url });
+  await sleep(2500);
+
+  await scheme("keys");
+  let a = await state();
+  await key("ArrowRight", "keyDown");
+  for (let i = 0; i < 6; i++) { await tapKey("ArrowUp"); await sleep(180); }
+  await key("ArrowRight", "keyUp");
+  await tapKey(" ");
+  await sleep(200);
+  let b = await state();
+  check("keys: arrows fly right and up, Space pings", b.x > a.x + 100 && b.y < a.y - 40 && b.p === 1, { a, b });
+
+  await scheme("tap");
+  a = await state();
+  for (let i = 0; i < 6; i++) { await mouse("mousePressed", 900, 300); await sleep(40); await mouse("mouseReleased", 900, 300); await sleep(180); }
+  b = await state();
+  await mouse("mousePressed", 900, 300); await sleep(450); await mouse("mouseReleased", 900, 300);
+  await sleep(100);
+  const c = await state();
+  check("tap: taps flap with forward drift, hold 0.3 s pings", b.x > a.x + 60 && b.y < a.y - 40 && b.p === 0 && c.p === 1, { a, b, c });
+
+  await scheme("drag");
+  a = await state();
+  const [sx, sy] = await batScreen();
+  await mouse("mousePressed", sx, sy);
+  for (let i = 1; i <= 10; i++) { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: sx + i * 25, y: sy - i * 15, button: "left", buttons: 1 }); await sleep(30); }
+  await sleep(700);
+  await mouse("mouseReleased", sx + 250, sy - 150);
+  b = await state();
+  await mouse("mousePressed", 600, 400); await sleep(60); await mouse("mouseReleased", 600, 400);
+  await sleep(100);
+  const d = await state();
+  check("drag: drag steers up-right, quick tap pings", b.x > a.x + 80 && b.y < a.y - 40 && b.p === 0 && d.p === 1, { a, b, d });
+  ws.close();
+} finally {
+  chrome.kill();
+}
+process.exit(fails ? 1 : 0);
