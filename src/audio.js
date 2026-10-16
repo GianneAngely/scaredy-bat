@@ -4,7 +4,13 @@
   const SB = root.SB = root.SB || {};
   let ac = null, out = null, echoIn = null;
 
+  const muted = () => {
+    if (new URLSearchParams(location.search).has("mute")) return true;
+    try { return localStorage.getItem("scaredybat.mute") === "1"; } catch { return false; }
+  };
+
   function init() {
+    if (muted()) return;
     if (ac) { if (ac.state === "suspended") ac.resume(); return; }
     try { ac = new (root.AudioContext || root.webkitAudioContext)(); } catch { return; }
     out = ac.createGain();

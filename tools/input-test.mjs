@@ -5,10 +5,10 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const url = `file://${resolve(import.meta.dirname, "../index.html")}?go`;
+const url = `file://${resolve(import.meta.dirname, "../index.html")}?go&mute`;
 const port = 9300 + Math.floor(Math.random() * 500);
 const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", [
-  "--headless=new", "--allow-file-access-from-files", `--remote-debugging-port=${port}`,
+  "--headless=new", "--mute-audio", "--allow-file-access-from-files", `--remote-debugging-port=${port}`,
   `--user-data-dir=${mkdtempSync(join(tmpdir(), "sb-"))}`, "--window-size=1280,720", "about:blank",
 ], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
