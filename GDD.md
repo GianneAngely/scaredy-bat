@@ -1,28 +1,31 @@
-# Scaredy Bat — Game Design Document (v0.1, 2026-10-13)
+# Scaredy Bat — Game Design Document (v0.2, 2026-10-16)
+
 
 ## 1. Overview
 | | |
 |---|---|
-| Pitch | A little bat who is scared of the dark has to bring fruit home to the baby bats. Ping to see the cave, but pings are limited. |
+| Pitch | A storm scattered Pip's friends through the dark cave. Pip, a bat who is scared of the dark, pings to find them and leads them home in a wobbly line. Pings are limited. |
 | Genre | Cozy puzzle-action, level based |
 | Platform | Web browser (itch.io), desktop + phone |
 | Engine | Phaser 3 (same stack as Cake Tower) |
 | Language | English |
 | Length | 1–2 hours, ~20 levels in 4 cave areas |
-| Visual style | Pencil / crayon, hand-drawn, warm |
+| Visual style | Doodle: thick brush-pen lines, flat colours (same family as Owl Stare) |
 | Mood | Cozy and gentle, a little tense in the dark, a bit of planning, lots of cute fear reactions |
 
 ## 2. Story
-Light framing, told in a few still drawn panels (no dialogue trees).
-- Intro: Mama Bat goes out for the night; the bat (working name **Pip**) must feed the babies. Pip is scared of the dark.
+Light framing, told in a few doodle comic panels (no dialogue trees).
+- Intro: a storm rumbles through the cave and Pip's friends scatter into the dark tunnels. Pip, the scaredy one, is left at the nest.
+- Friends (working names): **Moley** (pink mole, mining helmet), **Ribbit** (mint frog), **Tiny** (fuzzy lilac spider), **Shelly** (peach snail, teal shell), **Dusty** (cream moth, wings glow a little).
 - Each area ends with a short panel: Pip gets a little braver.
-- Ending: Pip guides the babies on their first night flight, no longer scared.
+- Ending: every friend is home; party at the nest; Pip is no longer scared of the dark.
 
 ## 3. Core loop
 1. Level starts in darkness, with the nest marked by a soft glow.
 2. Fly through the cave; **ping** to light the surroundings briefly in pastel crayon colours.
-3. Grab the fruit, then bring it back to the babies at the nest.
-4. Level complete, then rate 1–3 stars.
+3. Find the lost friends (1–4 per level); each one joins a line behind Pip.
+4. Lead the line home to the nest.
+5. Level complete, then rate 1–3 stars.
 
 ## 4. Mechanics
 - **Echo ping (limited):**
@@ -38,9 +41,9 @@ Light framing, told in a few still drawn panels (no dialogue trees).
 - **Light sources:**
   - Fireflies can be collected; they follow Pip and give a small permanent light.
   - Glowing mushrooms, once tapped, stay lit permanently (checkpoints, and a way to "save" pings).
-- **Fruit delivery:** 1–3 fruits per level. Carrying fruit makes Pip slightly heavier.
+- **Lost friends:** 1–4 per level. A ping that reaches one makes it light up and squeak; fly close and it joins the line. Moley, Ribbit, Tiny and Shelly walk, hop, crawl and slide along the cave FLOOR under Pip; only Dusty flies. Pip must pick a route the walkers can use (no gaps too wide, no walls too tall).
 - **Fail state (cozy):**
-  - Bumping a hazard makes Pip startle, drop the fruit and return to the last lit mushroom.
+  - Bumping a hazard makes Pip startle; the last friend in the line gets spooked and runs back to where it was found, and Pip returns to the last lit mushroom.
   - There is no game over and no lives.
 
 ## 5. Controls (all three supported)
@@ -55,13 +58,13 @@ The game picks a default per device and offers the option in settings.
 ## 6. Levels & progression (~20 levels)
 | Area | Levels | New idea |
 |---|---|---|
-| 1. Home Burrow | 1–5 | flying, ping, delivering fruit |
+| 1. Home Burrow | 1–5 | flying, ping, leading a friend home |
 | 2. Dripping Hall | 6–10 | water drops, mushrooms |
 | 3. Spider Garden | 11–15 | spiders, fireflies |
 | 4. Windy Chimney | 16–20 | wind, combining everything |
 
 Stars per level:
-- ★ deliver all fruit
+- ★ bring every friend home
 - ★★ use ≤ X pings
 - ★★★ also no bumps
 
@@ -74,12 +77,12 @@ Stars per level:
 - Sound:
   - soft cave ambience
   - the ping is a pastel chime with an echo tail
-  - babies chirp when fed
+  - each friend has its own squeak when found
 
 ## 8. Art direction
-- Pencil and crayon on paper texture. The dark is a deep navy paper, not pure black.
-- The ping reveals the scene in pastel crayon colours (lavender, mint, peach).
-- Make assets in Google Flow or Gemini one at a time. Then key the background out and export WebP.
+- Doodle, same family as Owl Stare: thick uneven brush-pen outlines, flat colours, no shading.
+- Pip: classic bat-icon silhouette (small head, wings rising in arcs, ~2:1 wingspan, 3 scallops per side), near-black charcoal, small light highlights in the eyes.
+- Cave: the colourful doodle cave: coral stalagmites, teal drips, pink mushrooms, blue crystals, glowing nest. The dark is a deep navy, never pure black; a ping reveals it.
 
 ## 9. Tech notes
 - Lighting: render the scene to a texture, then draw a darkness overlay with erase circles for ping, mushroom and firefly lights (Phaser RenderTexture).
@@ -95,5 +98,5 @@ Stars per level:
 
 ## 11. Open questions
 - Bat name (working name Pip) and the game's final title.
-- Does carrying fruit change flight weight, or is it purely visual?
+- Final friend roster and each friend's small ability (moth = light, snail = sticks to walls, frog = hops across water).
 - Number of pings per level (tune in prototype).
