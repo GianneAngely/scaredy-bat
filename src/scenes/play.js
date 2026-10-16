@@ -4,6 +4,7 @@
   const SB = root.SB = root.SB || {};
   const Q = new URLSearchParams(location.search);
   const DT = 1 / 60, PAD = 160; // PAD: darkness margin so a camera jump never shows an unlit edge
+  const RAINBOW = [0xf6c445, 0xf0705a, 0xff6fb5, 0x3fc5b2, 0x7cc86a];
   const SOUNDS = ["ping", "empty", "flap", "found", "join", "bump", "home", "mushroom", "shake", "crash", "spider", "douse", "splash", "firefly"];
 
   class Play extends Phaser.Scene {
@@ -37,7 +38,8 @@
       this.drips = this.add.graphics().setDepth(8);
       this.friendS = w.friends.map((f) => this.add.image(f.x, f.y, `f_${f.kind}`).setScale(0.55).setDepth(5));
       this.flyS = w.fireflies.map((f) => this.add.image(f.x, f.y, "firefly").setScale(0.7).setDepth(26));
-      this.bat = this.add.image(w.bat.x, w.bat.y, "bat1").setScale(0.34).setDepth(30);
+      this.bat = this.add.image(w.bat.x, w.bat.y, "bat1").setScale(SB.PIP_SCALE).setDepth(30);
+      this.pingT = 0;
       this.windG = this.add.graphics().setDepth(22);
       this.windCells = [];
       for (let i = 0; i < L.wind.length; i++) if (L.wind[i]) this.windCells.push(i);
@@ -229,6 +231,7 @@
       for (const e of w.events.splice(0)) {
         if (SOUNDS.includes(e.type)) SB.audio.play(e.type);
         if (e.type === "flap") this.flapT = 0.28;
+        if (e.type === "ping") this.pingT = 0.4;
         if (e.type === "found") this.pop("!", e.x, e.y - 40, "#f6c445");
         if (e.type === "spider" && w.t - (this.eekT ?? -9) > 1) { this.eekT = w.t; this.pop("eek!", w.bat.x, w.bat.y - 34, "#ff6fb5"); }
         if (e.type === "bump") this.pop("eek!", e.x, e.y - 30, "#ff6fb5");
@@ -252,8 +255,11 @@
       // Pip: flap frames, tilt with speed, trembles when nothing bright is near
       this.flapT -= dt;
       const flapping = this.flapT > 0 || (this.input2.scheme === "drag" && Math.hypot(b.vx, b.vy) > 40);
+      this.pingT -= dt;
+      // poses: ping (mouth open), scared (wrapped in wings) when it is dark and Pip is nearly still, else flying
+      const still = Math.hypot(b.vx, b.vy) < 45 && !flapping;
       const frame = flapping ? [0, 1, 2, 1][Math.floor(now / 70) % 4] : b.vy > 120 ? 0 : 1;
-      this.bat.setTexture(`bat${frame}`);
+      this.bat.setTexture(this.pingT > 0 ? "batPing" : !lit && still ? "batScared" : `bat${frame}`);
       const shake = lit ? 0 : 1.3;
       this.bat.setPosition(b.x + (Math.random() - 0.5) * shake, b.y + (Math.random() - 0.5) * shake);
       this.bat.setRotation(Phaser.Math.Clamp(b.vx / 1600, -0.15, 0.15));
@@ -309,12 +315,18 @@
         }
         for (const l of lights) stamp(l.x, l.y, l.r, l.a);
       }
-      // echo rings: gold, coral, teal
+      // rainbow echo rings: sketchy arcs with small gaps, each colour a little further in
       const g = this.rings.clear();
       for (const p of w.pings) {
-        const age = w.t - p.t0, r = w.pingRadius(p), a = Math.max(0, 1 - age / (SB.C.PING_GROW + 0.7));
-        [[0xf6c445, 0], [0xf0705a, 16], [0x3fc5b2, 32]].forEach(([c, d]) => {
-          if (r - d > 10) { g.lineStyle(6, c, a); g.strokeCircle(p.x, p.y, r - d); }
+        const age = w.t - p.t0, r = w.pingRadius(p), a = Math.max(0, 1 - age / (SB.C.PING_GROW + 0.8));
+        RAINBOW.forEach((c, k) => {
+          const rr = r - k * 13;
+          if (rr < 12) return;
+          g.lineStyle(k % 2 ? 4 : 6, c, a);
+          for (let j = 0; j < 5; j++) {
+            const a0 = j * 1.2566 + k * 0.5 + p.t0, wob = Math.sin(j * 3.1 + k) * 4;
+            g.beginPath(); g.arc(p.x, p.y, rr + wob, a0, a0 + 1.05); g.strokePath();
+          }
         });
       }
       // wind streaks show over the dark while a gust blows

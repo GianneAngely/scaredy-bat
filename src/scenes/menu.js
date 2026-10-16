@@ -27,7 +27,7 @@
       const W = this.scale.width, H = this.scale.height, s = Math.min(1, W / 760, H / 620);
       this.cameras.main.setSize(W, H);
       this.glow.setPosition(W / 2, H * 0.36).setScale(3.2 * s);
-      this.bat.setPosition(W / 2, H * 0.3).setScale(0.9 * s);
+      this.bat.setPosition(W / 2, H * 0.3).setScale(SB.PIP_SCALE * 3.4 * s);
       this.title.setPosition(W / 2, H * 0.52).setScale(s);
       this.sub.setPosition(W / 2, H * 0.52 + 70 * s).setScale(s);
       this.play.setPosition(W / 2, H * 0.52 + 150 * s).setScale(s);
