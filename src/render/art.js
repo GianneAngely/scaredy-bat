@@ -9,34 +9,8 @@
     bat: "#2a2830", moley: "#f4a0bb", helmet: "#f6c445",
   };
 
-  function rng(seed) {
-    let a = seed | 0;
-    return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  }
-
-  function canvas(scene, key, w, h) {
-    if (scene.textures.exists(key)) scene.textures.remove(key);
-    const tex = scene.textures.createCanvas(key, w, h);
-    return { tex, ctx: tex.getContext() };
-  }
-
-  // wobbly closed outline through points, as a doodle pen would draw it
-  function blob(ctx, cx, cy, r, rand, n = 9, wob = 0.18) {
-    ctx.beginPath();
-    const pts = [];
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2, rr = r * (1 - wob / 2 + rand() * wob);
-      pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
-    }
-    for (let i = 0; i <= n; i++) {
-      const p = pts[i % n], q = pts[(i + 1) % n], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
-      if (i === 0) ctx.moveTo(mx, my); else ctx.quadraticCurveTo(p[0], p[1], mx, my);
-    }
-    ctx.closePath();
-  }
-
+  const { rng, canvas, blob } = SB.art;
   const S = 2; // texture supersampling
-  SB.art = { rng, canvas, blob }; // shared with cave.js and pip.js
 
   // Friend placeholders (simple shapes until the friend designs are picked). Textures f_<kind>, facing right.
   const FRIEND = {
@@ -102,7 +76,7 @@
   };
   SB.drawFriends = function (scene) {
     for (const kind of Object.keys(FRIEND)) {
-      const { tex, ctx } = canvas(scene, `f_${kind}`, 64 * S, 64 * S);
+      const { tex, ctx } = canvas(scene, `f_${kind}_old`, 64 * S, 64 * S);
       ctx.setTransform(S, 0, 0, S, 32 * S, 34 * S);
       ctx.lineWidth = 4; ctx.strokeStyle = PAL.ink; ctx.lineJoin = "round"; ctx.lineCap = "round";
       FRIEND[kind](ctx);
@@ -112,7 +86,7 @@
 
   SB.drawProps = function (scene) {
     // nest: straw bowl
-    let { tex, ctx } = canvas(scene, "nest", 140, 70);
+    let { tex, ctx } = canvas(scene, "nest_old", 140, 70);
     ctx.lineWidth = 4; ctx.strokeStyle = PAL.ink; ctx.lineJoin = "round";
     ctx.fillStyle = "#e9b04c";
     ctx.beginPath(); ctx.moveTo(8, 18); ctx.quadraticCurveTo(14, 66, 70, 64); ctx.quadraticCurveTo(126, 66, 132, 18); ctx.quadraticCurveTo(70, 36, 8, 18); ctx.fill(); ctx.stroke();
@@ -133,13 +107,13 @@
       tex.refresh();
     }
     // falling stalactite: coral spike, origin at its top
-    ({ tex, ctx } = canvas(scene, "stal", 44, 48));
+    ({ tex, ctx } = canvas(scene, "stal_old", 44, 48));
     ctx.lineWidth = 4; ctx.strokeStyle = PAL.ink; ctx.lineJoin = "round"; ctx.fillStyle = PAL.coral;
     ctx.beginPath(); ctx.moveTo(4, 2); ctx.quadraticCurveTo(12, 24, 22, 44); ctx.quadraticCurveTo(29, 22, 40, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(18, 9); ctx.lineTo(20, 26); ctx.stroke();
     tex.refresh();
     // cave spider (the scary kind): dark body, red-ringed eyes
-    ({ tex, ctx } = canvas(scene, "spider", 64, 56));
+    ({ tex, ctx } = canvas(scene, "spider_old", 64, 56));
     ctx.translate(32, 28); ctx.lineWidth = 3; ctx.strokeStyle = PAL.ink; ctx.lineCap = "round";
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(s * 6, -4 + i * 4); ctx.quadraticCurveTo(s * 20, -14 + i * 8, s * 28, 2 + i * 7); ctx.stroke(); }
     ctx.fillStyle = "#3a2f45"; ctx.lineWidth = 3.5;
@@ -148,16 +122,10 @@
     ctx.fillStyle = "#e23d4b"; for (const x of [-5, 5]) { ctx.beginPath(); ctx.arc(x, -1, 2, 0, Math.PI * 2); ctx.fill(); }
     tex.refresh();
     // firefly
-    ({ tex, ctx } = canvas(scene, "firefly", 32, 32));
+    ({ tex, ctx } = canvas(scene, "firefly_old", 32, 32));
     ctx.translate(16, 16); ctx.lineWidth = 2.5; ctx.strokeStyle = PAL.ink;
     ctx.fillStyle = "rgba(255,255,255,.85)"; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * 6, -5, 6, 4, s * 0.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
     ctx.fillStyle = "#ffe95c"; ctx.beginPath(); ctx.arc(0, 3, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    tex.refresh();
-    // soft light brush for erasing darkness
-    ({ tex, ctx } = canvas(scene, "brush", 256, 256));
-    const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
-    g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.55, "rgba(255,255,255,.9)"); g.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
     tex.refresh();
     // HUD bells: full and spent
     for (const [k, fill] of [["bell1", PAL.gold], ["bell0", null]]) {

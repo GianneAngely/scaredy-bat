@@ -4,14 +4,19 @@
   const SB = root.SB = root.SB || {};
   let ac = null, out = null, echoIn = null;
 
-  const muted = () => {
-    if (new URLSearchParams(location.search).has("mute")) return true;
-    try { return localStorage.getItem("scaredybat.mute") === "1"; } catch { return false; }
-  };
+  const forced = new URLSearchParams(location.search).has("mute"); // tests: never a sound
+  let pref = false;
+  try { pref = localStorage.getItem("scaredybat.mute") === "1"; } catch { /* private mode */ }
+  const muted = () => forced || pref;
+  function setMuted(m) {
+    pref = m;
+    try { localStorage.setItem("scaredybat.mute", m ? "1" : "0"); } catch { /* private mode */ }
+    if (out) out.gain.value = muted() ? 0 : 0.7;
+  }
 
   function init() {
     if (muted()) return;
-    if (ac) { if (ac.state === "suspended") ac.resume(); return; }
+    if (ac) { if (ac.state === "suspended") ac.resume(); out.gain.value = 0.7; return; }
     try { ac = new (root.AudioContext || root.webkitAudioContext)(); } catch { return; }
     out = ac.createGain();
     out.gain.value = 0.7;
@@ -54,8 +59,18 @@
     splash() { tone("sine", 1400, 2200, 0, 0.05, 0.02, 0.5); },
     firefly() { [0, 0.06, 0.12].forEach((a, i) => tone("sine", 1568 + i * 200, 1568 + i * 200, a, 0.15, 0.06, 0.4)); },
     gust() { tone("sawtooth", 120, 90, 0, 0.6, 0.015); },
+    dig() { [0, 0.08, 0.16].forEach((a) => tone("triangle", 160, 110, a, 0.07, 0.08)); },
+    hop() { tone("sine", 420, 840, 0, 0.14, 0.09); },
+    bridge() { [0, 0.07, 0.14, 0.21].forEach((a, i) => tone("sine", 660 + i * 165, 660 + i * 165, a, 0.2, 0.07, 0.5)); },
     clear() { [523, 659, 784, 1046].forEach((f, i) => tone("triangle", f, f, i * 0.13, 0.5, 0.15, 0.4)); },
   };
 
-  SB.audio = { init, play: (name) => { try { SFX[name]?.(); } catch { /* audio is optional */ } } };
+  // little voices: Pip squeaks when scared, each friend has its own pitch and shape
+  const VOICE = { pip: ["square", 1700, 2500, 2], moley: ["triangle", 520, 700, 2], ribbit: ["square", 300, 220, 2], tiny: ["sine", 2200, 2900, 3], shelly: ["sine", 600, 480, 1], dusty: ["sine", 1400, 1900, 2] };
+  function squeak(who) {
+    const [type, f0, f1, n] = VOICE[who] || VOICE.pip;
+    for (let i = 0; i < n; i++) tone(type, f0, f1, i * 0.08, 0.07, type === "square" ? 0.04 : 0.09);
+  }
+
+  SB.audio = { init, muted, setMuted, play: (name) => { try { SFX[name]?.(); } catch { /* audio is optional */ } }, squeak: (w) => { try { squeak(w); } catch { /* optional */ } } };
 })(window);

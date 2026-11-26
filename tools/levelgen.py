@@ -10,7 +10,8 @@ import json, pathlib
 AREAS = ["Home Burrow", "Dripping Hall", "Spider Garden", "Windy Chimney"]
 
 
-def build(W, H, floor=(), ceil=(), base_floor=None, base_ceil=1, rock=(), air=(), put=(), wind=(), walls=2):
+def build(W, H, floor=(), ceil=(), base_floor=None, base_ceil=1, rock=(), air=(), put=(), wind=(), walls=2,
+          dirt=(), wet=(), web=(), gap=(), bridge=()):
     base_floor = H - 3 if base_floor is None else base_floor
     fl = [base_floor] * W
     ce = [base_ceil] * W
@@ -32,6 +33,15 @@ def build(W, H, floor=(), ceil=(), base_floor=None, base_ceil=1, rock=(), air=()
         for r in range(r0, r1 + 1):
             for c in range(c0, c1 + 1):
                 if g[r][c] == ".": g[r][c] = ch
+    for c0, r0, c1, r1 in dirt:  # soft dirt replaces rock; only Moley digs through it
+        for r in range(r0, r1 + 1):
+            for c in range(c0, c1 + 1): g[r][c] = "x"
+    for rects, ch in ((wet, "w"), (web, "|"), (gap, "~"), (bridge, "=")):  # marks on air tiles
+        for c0, r0, c1, r1 in rects:
+            for r in range(r0, r1 + 1):
+                for c in range(c0, c1 + 1):
+                    assert g[r][c] == ".", f"{ch} at {c},{r} is not air"
+                    g[r][c] = ch
     for c, r, ch in put:
         assert g[r][c] != "#", f"{ch} at {c},{r} is inside rock"
         g[r][c] = ch
@@ -41,8 +51,8 @@ def build(W, H, floor=(), ceil=(), base_floor=None, base_ceil=1, rock=(), air=()
 L = []
 
 
-def level(area, name, pings, target, friends, **kw):
-    L.append(dict(area=area, name=name, pings=pings, target=target, friends=friends, map=build(**kw)))
+def level(area, name, pings, target, friends, tip=None, **kw):
+    L.append(dict(area=area, name=name, pings=pings, target=target, friends=friends, tip=tip, map=build(**kw)))
 
 
 # ---------------- Area 1: Home Burrow (flying, ping, leading a friend home)
@@ -52,13 +62,16 @@ level(0, "First Flight", 6, 3, {1: "moley"}, W=60, H=18, base_floor=15, base_cei
       rock=[(24, 8, 28, 9)],
       put=[(5, 10, "P"), (4, 14, "N"), (55, 13, "1"), (24, 14, "M"), (9, 4, "v"), (27, 3, "v"), (38, 3, "v")])
 
-level(0, "Low Ceiling", 5, 3, {1: "moley"}, W=46, H=16, base_floor=13, base_ceil=2,
+level(0, "Low Ceiling", 6, 3, {1: "moley"}, W=46, H=16, base_floor=13, base_ceil=2,
+      tip="Moley can dig through soft dirt. Bring her to it.",
       floor=[(10, 14, 12), (15, 21, 11), (22, 26, 12)],
       ceil=[(17, 24, 7), (34, 37, 4)],
+      rock=[(36, 8, 37, 12)], dirt=[(36, 11, 37, 12)],
       put=[(5, 9, "P"), (4, 12, "N"), (41, 12, "1"), (22, 11, "M"), (12, 3, "v"), (30, 3, "v"), (39, 3, "v")])
 
 level(0, "Two Friends", 6, 4, {1: "ribbit", 2: "moley"}, W=52, H=16, base_floor=13, base_ceil=2,
-      floor=[(14, 15, 12), (16, 22, 11), (23, 24, 12)],
+      tip="Ribbit hops over gaps. Fly near the sleepy mushroom bridge so Moley can cross too.",
+      floor=[(9, 10, 15), (14, 15, 12), (16, 22, 11), (23, 24, 12)], bridge=[(9, 13, 10, 13)],
       ceil=[(28, 34, 6)],
       rock=[(39, 7, 42, 8)],
       put=[(5, 9, "P"), (4, 12, "N"), (19, 10, "1"), (48, 12, "2"), (31, 12, "M"), (10, 3, "v"), (26, 3, "v"), (37, 3, "v"), (41, 3, "v")])
@@ -76,12 +89,13 @@ level(0, "Burrow Show-off", 7, 4, {1: "ribbit", 2: "moley"}, W=66, H=18, base_fl
 
 # ---------------- Area 2: Dripping Hall (drips put the light out, mushrooms save pings)
 level(1, "Drip Drop", 6, 3, {1: "shelly"}, W=46, H=16, base_floor=13, base_ceil=2,
-      floor=[(18, 24, 12)],
+      tip="Wet puddles spook most friends. Shelly slides right through.",
+      floor=[(18, 24, 12)], wet=[(36, 12, 38, 12)],
       ceil=[(10, 13, 4), (30, 34, 5)],
       put=[(5, 9, "P"), (4, 12, "N"), (41, 12, "1"), (21, 11, "M"), (11, 5, "d"), (16, 3, "d"), (26, 3, "d"), (32, 6, "d"), (37, 3, "d")])
 
 level(1, "Puddle Path", 7, 4, {1: "ribbit", 2: "shelly"}, W=54, H=17, base_floor=14, base_ceil=2,
-      floor=[(12, 16, 15), (17, 18, 14), (26, 27, 13), (28, 34, 12), (35, 36, 13), (44, 50, 15)],
+      floor=[(12, 16, 15), (17, 18, 14), (26, 27, 13), (28, 34, 12), (35, 36, 13), (44, 50, 15)], wet=[(44, 13, 45, 14)],
       ceil=[(20, 24, 6), (38, 42, 5)],
       put=[(5, 10, "P"), (4, 13, "N"), (31, 11, "1"), (47, 14, "2"), (22, 13, "M"), (40, 13, "M"),
            (14, 3, "d"), (22, 7, "d"), (29, 3, "d"), (40, 6, "d"), (46, 3, "d"), (9, 3, "v"), (34, 3, "v")])
@@ -108,10 +122,12 @@ level(1, "Dripping Show-off", 9, 5, {1: "shelly", 2: "ribbit", 3: "moley"}, W=72
 
 # ---------------- Area 3: Spider Garden (spiders on threads, fireflies light the way)
 level(2, "Spider Garden", 6, 3, {1: "tiny"}, W=46, H=16, base_floor=13, base_ceil=2,
-      floor=[(20, 25, 12)],
-      put=[(5, 9, "P"), (4, 12, "N"), (41, 12, "1"), (23, 11, "M"), (14, 7, "s"), (30, 8, "s"), (36, 6, "s"), (10, 9, "f"), (27, 10, "f")])
+      tip="Tiny is stuck in a pit, but she can climb a web strand.",
+      floor=[(20, 25, 12), (38, 44, 15)], web=[(38, 12, 38, 14)],
+      put=[(5, 9, "P"), (4, 12, "N"), (41, 14, "1"), (23, 11, "M"), (14, 7, "s"), (30, 8, "s"), (36, 6, "s"), (10, 9, "f"), (27, 10, "f")])
 
 level(2, "Moth in the Rafters", 7, 4, {1: "dusty", 2: "tiny"}, W=50, H=20, base_floor=17, base_ceil=1,
+      tip="Dusty glows. With her in line, Pip sees much further.",
       floor=[(16, 17, 16), (18, 24, 15), (25, 26, 16)],
       rock=[(2, 7, 26, 8)],
       put=[(5, 13, "P"), (4, 16, "N"), (40, 4, "1"), (44, 16, "2"), (21, 14, "M"), (12, 11, "s"), (33, 13, "s"), (38, 12, "s"), (8, 12, "f"), (30, 4, "f")])
@@ -128,7 +144,7 @@ level(2, "Garden Steps", 7, 4, {1: "tiny", 2: "dusty"}, W=28, H=32, base_floor=2
            (9, 18, "s"), (19, 24, "s"), (18, 12, "s"), (6, 4, "s"), (15, 27, "f"), (20, 16, "f")])
 
 level(2, "Spider Show-off", 9, 5, {1: "tiny", 2: "dusty", 3: "ribbit"}, W=72, H=20, base_floor=17, base_ceil=2,
-      floor=[(12, 13, 16), (14, 21, 15), (22, 23, 16), (40, 41, 16), (42, 49, 15), (50, 51, 16)],
+      floor=[(12, 13, 16), (14, 21, 15), (22, 23, 16), (40, 41, 16), (42, 49, 15), (50, 51, 16), (62, 63, 19)], gap=[(62, 17, 63, 17)],
       ceil=[(26, 34, 8), (54, 60, 6)],
       put=[(5, 12, "P"), (4, 16, "N"), (18, 14, "1"), (42, 4, "2"), (66, 16, "3"), (25, 16, "M"), (52, 16, "M"),
            (10, 9, "s"), (20, 10, "s"), (28, 14, "s"), (33, 13, "s"), (38, 9, "s"), (46, 11, "s"), (57, 12, "s"), (63, 10, "s"),
@@ -136,7 +152,7 @@ level(2, "Spider Show-off", 9, 5, {1: "tiny", 2: "dusty", 3: "ribbit"}, W=72, H=
 
 # ---------------- Area 4: Windy Chimney (gusts push Pip; everything together)
 level(3, "Breezy Hall", 6, 3, {1: "moley"}, W=52, H=16, base_floor=13, base_ceil=2,
-      floor=[(22, 27, 12)],
+      floor=[(22, 27, 12)], rock=[(43, 8, 44, 12)], dirt=[(43, 11, 44, 12)],
       wind=[(16, 3, 33, 12, "<")],
       put=[(5, 9, "P"), (4, 12, "N"), (47, 12, "1"), (25, 11, "M"), (12, 3, "v"), (38, 3, "v")])
 
@@ -159,7 +175,8 @@ level(3, "Gusty Garden", 8, 5, {1: "ribbit", 2: "tiny", 3: "dusty"}, W=66, H=19,
            (11, 9, "s"), (32, 13, "s"), (47, 9, "s"), (18, 3, "d"), (38, 3, "d"), (9, 3, "v"), (30, 8, "v"), (36, 13, "f")])
 
 level(3, "Home at Last", 11, 6, {1: "moley", 2: "ribbit", 3: "shelly", 4: "tiny", 5: "dusty"}, W=82, H=22, base_floor=19, base_ceil=2,
-      floor=[(12, 13, 18), (14, 21, 17), (22, 23, 18), (32, 39, 20), (40, 41, 19), (50, 51, 18), (52, 59, 17), (60, 61, 18), (70, 79, 19)],
+      floor=[(12, 13, 18), (14, 21, 17), (22, 23, 18), (32, 39, 20), (40, 41, 19), (50, 51, 18), (52, 59, 17), (60, 61, 18), (66, 67, 21), (70, 79, 19)],
+      bridge=[(66, 19, 67, 19)],
       ceil=[(16, 20, 9), (26, 30, 7), (44, 48, 8), (64, 69, 6)],
       rock=[(34, 10, 37, 11), (55, 10, 58, 11)],
       wind=[(24, 10, 31, 18, ">"), (42, 3, 49, 18, "<"), (62, 7, 69, 18, "^")],
@@ -173,12 +190,14 @@ for a, area in enumerate(AREAS):
     levels = [l for l in L if l["area"] == a]
     body = ",\n".join(
         "  {\n" + f"    name: {json.dumps(l['name'])}, area: {a}, pings: {l['pings']}, target: {l['target']},\n"
-        + f"    friends: {json.dumps({str(k): v for k, v in l['friends'].items()})},\n    map: [\n"
+        + f"    friends: {json.dumps({str(k): v for k, v in l['friends'].items()})},\n"
+        + (f"    tip: {json.dumps(l['tip'])},\n" if l["tip"] else "") + "    map: [\n"
         + "".join(f"      '{row}',\n" for row in l["map"]) + "    ],\n  }"
         for l in levels)
     (out / f"area{a + 1}.js").write_text(
         f"// Area {a + 1}: {area}. Generated by tools/levelgen.py; edit the specs there.\n"
-        "// Legend: # rock, . air, P Pip, N nest, 1-5 friend, M mushroom, v stalactite, s spider, d drip, f firefly, < > ^ wind.\n"
+        "// Legend: # rock, . air, P Pip, N nest, 1-5 friend, M mushroom, v stalactite, s spider, d drip, f firefly, < > ^ wind,\n"
+        "//   x soft dirt (Moley digs), w wet puddle (only Shelly crosses), | web strand (Tiny climbs), ~ gap (Ribbit hops), = mushroom bridge.\n"
         "(function (root) {\n  const SB = root.SB = root.SB || {};\n"
         f"  SB.AREAS = SB.AREAS || [];\n  SB.AREAS[{a}] = {json.dumps(area)};\n"
         "  SB.LEVELS = SB.LEVELS || [];\n  SB.LEVELS.push(\n" + body + "\n  );\n})(typeof window !== \"undefined\" ? window : globalThis);\n")

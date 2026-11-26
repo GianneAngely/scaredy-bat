@@ -9,7 +9,7 @@
     GRAV: 950, FLAP: 330, MAXFALL: 420, DIVE: 1.8,
     HOVER_G: 0.22, HOVER_MAX: 0.9, HOVER_FALL: 70,
     KB_SPEED: 230, KB_ACC: 900, DRIFT: 125, STEER_SPEED: 250, STEER_ACC: 800, SINK: 60,
-    PING_R: 340, PING_GROW: 0.3, PING_FADE: 1.5, REVEAL_HOLD: 3,
+    PING_R: 340, PING_GROW: 0.3, PING_FADE: 1.8, REVEAL_HOLD: 4,
     BAT_HW: 13, BAT_HH: 10, F_HW: 13, F_HH: 13,
     WALK: 165, HOP: 390, GAP: 64, JOIN: 110,
     NEST_R: 80, MUSH_R: 75, INVULN: 1.2,
@@ -18,33 +18,49 @@
     DRIP_EVERY: 2.4, DOUSE: 2.5,
     WIND: 520, GUST_ON: 2.2, GUST_OFF: 1.4,
     FIREFLY_LIGHT: 45,
+    MOTH_LIGHT: 80, DIG: 0.35, CLIMB: 120, BRIDGE_R: 150,
   };
   const T = C.T;
   const approach = (v, to, d) => (v < to ? Math.min(v + d, to) : Math.max(v - d, to));
   const WIND_DIR = { "<": [-1, 0], ">": [1, 0], "^": [0, -1] };
+  const MARK = { w: 1, "|": 2, "~": 3, "=": 4 }; // L.mark values
+  SB.MARK = { WET: 1, WEB: 2, GAP: 3, BRIDGE: 4 };
 
   // Friend kinds. move: "walk" follows Pip along the cave floor, "fly" follows him in the air.
-  // hooks: per-kind special abilities go here (onFound, onJoin, onStep, onHome); none yet, waiting on Angel.
+  // ability: dig (soft dirt), hop (gaps), climb (web strands), wet (crosses puddles), light (bigger light for Pip).
+  // hooks: optional per-kind callbacks (onFound, onJoin, onStep, onHome).
   SB.KINDS = {
-    moley: { name: "Moley", move: "walk", gait: "walk", hooks: {} },
-    ribbit: { name: "Ribbit", move: "walk", gait: "hop", hooks: {} },
-    tiny: { name: "Tiny", move: "walk", gait: "crawl", hooks: {} },
-    shelly: { name: "Shelly", move: "walk", gait: "slide", hooks: {} },
-    dusty: { name: "Dusty", move: "fly", gait: "fly", hooks: {} },
+    moley: { name: "Moley", move: "walk", gait: "walk", ability: "dig", hooks: {} },
+    ribbit: { name: "Ribbit", move: "walk", gait: "hop", ability: "hop", hooks: {} },
+    tiny: { name: "Tiny", move: "walk", gait: "crawl", ability: "climb", hooks: {} },
+    shelly: { name: "Shelly", move: "walk", gait: "slide", ability: "wet", hooks: {} },
+    dusty: { name: "Dusty", move: "fly", gait: "fly", ability: "light", hooks: {} },
   };
 
   // Map legend: # rock, . air, P start, N nest, 1-5 friend (kind from def.friends), M glow mushroom,
   // v stalactite (falls when Pip passes under), s spider (lowest point of its thread), d drip, f firefly,
-  // < > ^ wind (gusts push that way). Short rows are padded with rock.
+  // < > ^ wind (gusts push that way), x soft dirt (solid until Moley digs it), w wet puddle (walkers except
+  // Shelly won't step in), | web strand (Tiny climbs it), ~ gap in the floor (only Ribbit hops it),
+  // = sleepy mushroom bridge over a gap (walkable once Pip wakes it). Short rows are padded with rock.
   function parse(def) {
     const h = def.map.length, w = Math.max(...def.map.map((r) => r.length));
     const rows = def.map.map((r) => r.padEnd(w, "#"));
-    const L = { w, h, solid: new Uint8Array(w * h), wind: new Int8Array(w * h), stal: [], spiders: [], drips: [], fireflies: [], friends: [], mushrooms: [], edges: [], start: null, nest: null };
+    const L = { w, h, solid: new Uint8Array(w * h), wind: new Int8Array(w * h), mark: new Uint8Array(w * h), dirt: [], bridges: [], stal: [], spiders: [], drips: [], fireflies: [], friends: [], mushrooms: [], edges: [], start: null, nest: null };
     const solidCh = (c, r) => r < 0 || r >= h || c < 0 || c >= w || rows[r][c] === "#";
     rows.forEach((row, r) => {
       [...row].forEach((ch, c) => {
         const x = (c + 0.5) * T, y = (r + 0.5) * T;
-        if (ch === "#") L.solid[r * w + c] = 1;
+        const i = r * w + c;
+        if (ch === "#") L.solid[i] = 1;
+        else if (ch === "x") { L.solid[i] = 2; L.dirt.push(i); }
+        else if (MARK[ch]) {
+          L.mark[i] = MARK[ch];
+          if (ch === "=") {
+            const prev = L.bridges.find((b) => b.cells.includes(i - 1));
+            if (prev) { prev.cells.push(i); prev.x = (prev.x + x + T * 0.5 * (prev.cells.length - 2)) / 2; }
+            else L.bridges.push({ cells: [i], x, y: r * T + 8 });
+          }
+        }
         else if (ch === "P") L.start = { x, y };
         else if (ch === "N") L.nest = { x, y: (r + 1) * T };
         else if (ch === "M") L.mushrooms.push({ x, y: (r + 1) * T });
@@ -64,9 +80,10 @@
         }
       });
     });
+    for (const b of L.bridges) b.x = (b.cells.reduce((a, i) => a + (i % w), 0) / b.cells.length + 0.5) * T;
     // rock tiles touching air: these keep a faint outline after a ping
     for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
-      if (!L.solid[r * w + c]) continue;
+      if (L.solid[r * w + c] !== 1) continue;
       if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => !solidCh(c + dc, r + dr) && c + dc >= 0 && c + dc < w && r + dr >= 0 && r + dr < h)) L.edges.push(r * w + c);
     }
     if (!L.start || !L.nest) throw new Error(`level ${def.name}: needs P and N`);
@@ -78,6 +95,11 @@
     constructor(def) {
       this.def = def;
       this.L = parse(def);
+      this.solid = this.L.solid.slice(); // dirt tiles clear when Moley digs them
+      this.bridges = this.L.bridges.map((b) => ({ ...b, lit: false }));
+      this.bridgeAt = new Map();
+      this.bridges.forEach((b) => b.cells.forEach((i) => this.bridgeAt.set(i, b)));
+      this.digs = [];
       this.t = 0;
       this.events = [];
       this.pingsLeft = def.pings;
@@ -103,26 +125,34 @@
 
     solidAt(c, r) {
       if (c < 0 || r < 0 || c >= this.L.w || r >= this.L.h) return true;
-      return this.L.solid[r * this.L.w + c] === 1;
+      return this.solid[r * this.L.w + c] !== 0;
     }
 
-    boxHits(x, y, hw, hh) {
+    markAt(c, r) { return c < 0 || r < 0 || c >= this.L.w || r >= this.L.h ? 0 : this.L.mark[r * this.L.w + c]; }
+
+    // walkers also stand on woken mushroom bridges
+    walkSolid(c, r) {
+      if (this.solidAt(c, r)) return true;
+      return this.bridgeAt.get(r * this.L.w + c)?.lit === true;
+    }
+
+    boxHits(x, y, hw, hh, walker = false) {
       const c0 = Math.floor((x - hw) / T), c1 = Math.floor((x + hw - 0.01) / T);
       const r0 = Math.floor((y - hh) / T), r1 = Math.floor((y + hh - 0.01) / T);
-      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (this.solidAt(c, r)) return true;
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (walker ? this.walkSolid(c, r) : this.solidAt(c, r)) return true;
       return false;
     }
 
     // axis-separated move; returns which axes were blocked
-    move(o, dt, hw, hh) {
+    move(o, dt, hw, hh, walker = false) {
       const hit = { x: false, y: false };
       const nx = o.x + o.vx * dt;
-      if (this.boxHits(nx, o.y, hw, hh)) {
+      if (this.boxHits(nx, o.y, hw, hh, walker)) {
         hit.x = true;
         o.x = o.vx > 0 ? Math.floor((nx + hw) / T) * T - hw - 0.01 : Math.ceil((nx - hw) / T) * T + hw + 0.01;
       } else o.x = nx;
       const ny = o.y + o.vy * dt;
-      if (this.boxHits(o.x, ny, hw, hh)) {
+      if (this.boxHits(o.x, ny, hw, hh, walker)) {
         hit.y = true;
         o.y = o.vy > 0 ? Math.floor((ny + hh) / T) * T - hh - 0.01 : Math.ceil((ny - hh) / T) * T + hh + 0.01;
       } else o.y = ny;
@@ -153,7 +183,16 @@
           this.events.push({ type: "mushroom", x: m.x, y: m.y });
         }
       }
+      for (const br of this.bridges) if (!br.lit && Math.hypot(br.x - this.bat.x, br.y - this.bat.y) < C.BRIDGE_R) this.wake(br);
+      this.digs = this.digs.filter((d) => {
+        if ((d.t -= dt) > 0) return true;
+        for (const i of d.cells) this.solid[i] = 0;
+        this.events.push({ type: "dug", x: d.x, y: d.y });
+        return false;
+      });
     }
+
+    wake(br) { br.lit = true; this.events.push({ type: "bridge", x: br.x, y: br.y }); }
 
     stepBat(dt, it) {
       const b = this.bat;
@@ -299,6 +338,7 @@
           if (!s.seen && near(s.x, s.y)) { s.seen = true; this.events.push({ type: "spider", x: s.x, y: s.y }); }
         }
         for (const m of this.mushrooms) if (near(m.x, m.y)) m.seen = true;
+        for (const br of this.bridges) if (!br.lit && near(br.x, br.y)) this.wake(br);
       }
     }
 
@@ -350,22 +390,48 @@
       }
     }
 
-    // walker on the cave floor: walks toward tx, hops a 1-tile step, waits at taller walls
+    // walker on the cave floor: walks toward tx, hops a 1-tile step, waits at taller walls.
+    // Abilities: Moley digs soft dirt, Ribbit hops gaps, Tiny climbs web strands, Shelly crosses wet puddles.
+    // f.wait names what a walker is waiting at ("wall", "gap", "wet") so the HUD and the pilot can tell.
     walk(f, tx, dt) {
-      const dx = tx - f.x;
-      f.vx = Math.abs(dx) > 8 ? Math.sign(dx) * C.WALK * Math.min(1, Math.abs(dx) / 60) : 0;
-      f.vy = Math.min(f.vy + C.GRAV * dt, C.MAXFALL);
-      const hit = this.move(f, dt, C.F_HW, C.F_HH);
+      const ab = SB.KINDS[f.kind].ability, dx = tx - f.x, dir = Math.abs(dx) > 8 ? Math.sign(dx) : 0;
+      const feet = Math.floor((f.y + C.F_HH - 1) / T), col = Math.floor(f.x / T);
+      const ahead = Math.floor((f.x + dir * (C.F_HW + 4)) / T);
+      f.wait = null;
+      f.vx = dir * C.WALK * Math.min(1, Math.abs(dx) / 60);
+      if (f.hopping) f.vx = f.hopDir * C.WALK;
+      if (dir && f.grounded && !f.hopping && ahead !== col) {
+        const below = this.markAt(ahead, feet + 1), gap = (below === SB.MARK.GAP || below === SB.MARK.BRIDGE) && !this.walkSolid(ahead, feet + 1);
+        const wet = this.markAt(ahead, feet) === SB.MARK.WET || this.markAt(ahead, feet + 1) === SB.MARK.WET;
+        if (gap && ab === "hop") { f.vy = -C.HOP; f.hopping = true; f.hopDir = dir; f.vx = dir * C.WALK; this.events.push({ type: "hop", id: f.id, x: f.x, y: f.y }); }
+        else if (gap) { f.vx = 0; f.wait = "gap"; }
+        else if (wet && ab !== "wet") { f.vx = 0; f.wait = "wet"; }
+      }
+      const climbing = ab === "climb" && dir && this.markAt(col, feet) === SB.MARK.WEB && this.solidAt(ahead, feet);
+      if (climbing) f.vy = -C.CLIMB;
+      else f.vy = Math.min(f.vy + C.GRAV * dt, C.MAXFALL);
+      const hit = this.move(f, dt, C.F_HW, C.F_HH, true);
       f.stuck = false;
+      f.climbing = climbing;
       if (hit.y) {
         f.grounded = f.vy > 0;
+        if (f.grounded) f.hopping = false;
         f.vy = 0;
-      } else f.grounded = false;
-      if (hit.x && f.grounded) {
-        const dir = Math.sign(f.vx), c = Math.floor((f.x + dir * (C.F_HW + 2)) / T), feet = Math.floor((f.y + C.F_HH - 1) / T);
-        if (!this.solidAt(c, feet - 1) && !this.solidAt(c, feet - 2) && !this.solidAt(Math.floor(f.x / T), feet - 2)) f.vy = -C.HOP;
-        else f.stuck = true;
+      } else f.grounded = climbing;
+      if (hit.x && f.grounded && !climbing) {
+        const c = Math.floor((f.x + dir * (C.F_HW + 2)) / T);
+        if (ab === "dig" && (this.solid[feet * this.L.w + c] === 2 || this.solid[(feet - 1) * this.L.w + c] === 2)) this.dig(f, c, feet);
+        else if (!this.solidAt(c, feet - 1) && !this.solidAt(c, feet - 2) && !this.solidAt(Math.floor(f.x / T), feet - 2)) f.vy = -C.HOP;
+        else { f.stuck = true; f.wait = "wall"; }
       }
+    }
+
+    // Moley clears the soft dirt in front of her (feet row and the row above) after a short dig
+    dig(f, c, feet) {
+      const cells = [feet, feet - 1].map((r) => r * this.L.w + c).filter((i) => this.solid[i] === 2 && !this.digs.some((d) => d.cells.includes(i)));
+      if (!cells.length) return;
+      this.digs.push({ cells, t: C.DIG, x: (c + 0.5) * T, y: feet * T });
+      this.events.push({ type: "dig", id: f.id, x: (c + 0.5) * T, y: (feet + 0.5) * T });
     }
 
     // flyer: glides after its trail point, no gravity
@@ -396,10 +462,11 @@
       }
       out.push({ x: this.L.nest.x, y: this.L.nest.y - T * 0.4, r: 150, a: 0.85 });
       for (const m of this.mushrooms) if (m.lit) out.push({ x: m.x, y: m.y - T * 0.4, r: 140, a: 0.8 });
-      for (const f of this.friends) if (f.found && f.state !== "home") out.push({ x: f.x, y: f.y, r: 55, a: 0.45 });
+      for (const f of this.friends) if (f.found && f.state !== "home") out.push({ x: f.x, y: f.y, r: SB.KINDS[f.kind].ability === "light" ? 95 : 55, a: SB.KINDS[f.kind].ability === "light" ? 0.7 : 0.45 });
       for (const f of this.fireflies) if (!f.follow) out.push({ x: f.x, y: f.y, r: 34, a: 0.5 });
       const flies = this.fireflies.filter((f) => f.follow).length;
-      out.push({ x: b.x, y: b.y, r: 90 + flies * C.FIREFLY_LIGHT, a: Math.min(0.85, 0.55 + flies * 0.1) * dim });
+      const moth = this.friends.some((f) => f.state === "line" && SB.KINDS[f.kind].ability === "light");
+      out.push({ x: b.x, y: b.y, r: 90 + flies * C.FIREFLY_LIGHT + (moth ? C.MOTH_LIGHT : 0), a: Math.min(0.85, 0.55 + flies * 0.1 + (moth ? 0.15 : 0)) * dim });
       return out;
     }
   }

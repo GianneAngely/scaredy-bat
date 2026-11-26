@@ -62,3 +62,14 @@ SB.LEVELS.forEach((def, i) => test(`pilot clears level ${i + 1} "${def.name}" wi
   assert.ok(w.done, `not cleared; t=${w.t.toFixed(1)} bat ${Math.round(w.bat.x / 48)},${Math.round(w.bat.y / 48)} friends ${f}`);
   assert.strictEqual(w.stars, 3, `pings ${w.pingsUsed}/${def.target} bumps ${w.bumps}`);
 }));
+
+// tuning: the pilot knows the map, a player does not, so the star goal leaves room above the pilot's count
+// and every level has at least two spare pings beyond the goal
+test("ping goals leave room for a player who does not know the map", () => {
+  for (const def of SB.LEVELS) {
+    const w = new SB.World(def);
+    run(w, SB.autoPilot(w), 180);
+    assert.ok(def.target >= w.pingsUsed + 1, `${def.name}: goal ${def.target}, pilot ${w.pingsUsed}`);
+    assert.ok(def.pings >= def.target + 2, `${def.name}: ${def.pings} pings, goal ${def.target}`);
+  }
+});

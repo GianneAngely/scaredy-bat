@@ -61,9 +61,11 @@
       const w = world, b = w.bat;
       const line = w.line();
       const lost = w.friends.filter((f) => f.state === "lost");
-      // goal: nearest lost friend, else the nest
+      // goal: a sleepy bridge a walker in the line is waiting at, else the nearest lost friend, else the nest
       let goal;
-      if (lost.length) {
+      const bridge = w.bridges.find((br) => !br.lit && line.some((f) => f.wait === "gap" && Math.abs(f.x - br.x) < T * 3));
+      if (bridge) goal = { x: bridge.x, y: bridge.y - T * 1.5 };
+      else if (lost.length) {
         const f = lost.reduce((a, c) => (Math.hypot(c.x - b.x, c.y - b.y) < Math.hypot(a.x - b.x, a.y - b.y) ? c : a));
         goal = { x: f.x, y: f.y - (SB.KINDS[f.kind].move === "walk" ? 4 : 0) };
       } else goal = { x: w.L.nest.x, y: w.L.nest.y - T * 0.5 };
@@ -77,7 +79,7 @@
       st.route.forEach((p, i) => { if (Math.hypot(p.x - b.x, p.y - b.y) < Math.hypot(st.route[k].x - b.x, st.route[k].y - b.y)) k = i; });
       const aim = st.route[Math.min(k + 2, st.route.length - 1)];
       // wait for walkers that fell behind, and for a spider right ahead to climb away
-      const behind = line.some((f) => (SB.KINDS[f.kind].move === "walk" ? Math.abs(f.x - b.x) : Math.hypot(f.x - b.x, f.y - b.y)) > 300);
+      const behind = line.some((f) => f.wait !== "gap" && f.wait !== "wet" && (SB.KINDS[f.kind].move === "walk" ? Math.abs(f.x - b.x) : Math.hypot(f.x - b.x, f.y - b.y)) > 300);
       const spider = w.spiders.some((s) => Math.abs(s.x - aim.x) < T * 1.6 && Math.abs(s.x - b.x) > T * 0.7 && Math.abs(s.x - b.x) < T * 2.5 && b.y + SB.C.BAT_HH > s.top && s.y + SB.C.SPIDER_R + 10 > b.y - SB.C.BAT_HH && Math.sign(s.x - b.x) === Math.sign(aim.x - b.x));
       const dx = aim.x - b.x;
       const it = { mode: "flap", mx: behind || spider ? 0 : Math.abs(dx) > 10 ? Math.sign(dx) : 0, my: 0, hold: false, flap: false, ping: false };

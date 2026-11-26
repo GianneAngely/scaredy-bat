@@ -1,0 +1,100 @@
+// Art loading. Every picture in the game is a Flow-made image, cut out and packed by tools/pack-art.py into
+// assets/art.js (SB.ART_DATA: key -> data URI), so the game also runs from file:// without a server.
+// SB.ART lists each sprite's size in the world (px; one tile is 48): h = display height, w = display width.
+(function (root) {
+  "use strict";
+  const SB = root.SB = root.SB || {};
+
+  SB.ART = {
+    // Pip: one sheet, one scale for every pose (set from pip_mid's width)
+    pip_up: {}, pip_mid: { w: 104 }, pip_down: {}, pip_ping: {}, pip_scared: {}, pip_happy: {},
+    // friends, facing right, feet at the bottom edge
+    f_moley: { h: 46 }, f_ribbit: { h: 40 }, f_tiny: { h: 30 }, f_shelly: { h: 38 }, f_dusty: { h: 46 },
+    // props and hazards
+    nest: { w: 150 }, mush_off: { h: 56 }, mush_on: { h: 56 }, stal: { h: 46 }, spider: { h: 40 },
+    drop: { h: 16 }, firefly: { h: 22 }, bridge_off: { w: 100 }, bridge_on: { w: 100 }, dirt: { w: 50 },
+    puddle: { w: 96 }, web: { w: 30 }, sweat: { h: 16 }, crumb: { h: 14 },
+    // HUD and menus
+    bell_on: { h: 40 }, bell_off: { h: 40 }, star_on: { h: 40 }, star_off: { h: 40 },
+    btn: {}, btn_cream: {}, btn_round: {}, panel: {}, cell: {}, cell_lock: {}, icon_gear: {}, icon_sound: {}, icon_mute: {},
+    // cave pieces, per area 0-3
+    bg_0: {}, bg_1: {}, bg_2: {}, bg_3: {}, rock_0: {}, rock_1: {}, rock_2: {}, rock_3: {},
+    d_moss: { w: 56 }, d_mossdrip: { w: 52 }, d_stalagmite: { h: 70 }, d_crystal: { h: 52 }, d_shroom: { h: 40 }, d_cobweb: { w: 70 },
+    title: {},
+  };
+  // story panels: 4 + 3 + 3 + 3 + 4 wordless doodle panels (see src/scenes/story.js)
+  SB.STORIES = {
+    intro: ["st_intro_1", "st_intro_2", "st_intro_3", "st_intro_4"],
+    area1: ["st_a1_1", "st_a1_2", "st_a1_3"],
+    area2: ["st_a2_1", "st_a2_2", "st_a2_3"],
+    area3: ["st_a3_1", "st_a3_2", "st_a3_3"],
+    ending: ["st_end_1", "st_end_2", "st_end_3", "st_end_4"],
+  };
+  for (const ks of Object.values(SB.STORIES)) for (const k of ks) SB.ART[k] = {};
+
+  // canvas helpers for composing (the cave texture and the light brush)
+  function rng(seed) {
+    let a = seed | 0;
+    return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  function canvas(scene, key, w, h) {
+    if (scene.textures.exists(key)) scene.textures.remove(key);
+    const tex = scene.textures.createCanvas(key, w, h);
+    return { tex, ctx: tex.getContext() };
+  }
+
+  // wobbly closed outline through points, as a doodle pen would draw it
+  function blob(ctx, cx, cy, r, rand, n = 9, wob = 0.18) {
+    ctx.beginPath();
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, rr = r * (1 - wob / 2 + rand() * wob);
+      pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
+    }
+    for (let i = 0; i <= n; i++) {
+      const p = pts[i % n], q = pts[(i + 1) % n], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+      if (i === 0) ctx.moveTo(mx, my); else ctx.quadraticCurveTo(p[0], p[1], mx, my);
+    }
+    ctx.closePath();
+  }
+
+  SB.art = { rng, canvas, blob };
+
+  // the soft light brush that erases the darkness (an effect, not art)
+  SB.makeBrush = function (scene) {
+    if (scene.textures.exists("brush")) return;
+    const t = scene.textures.createCanvas("brush", 256, 256), ctx = t.getContext();
+    const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.55, "rgba(255,255,255,.9)"); g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+    t.refresh();
+  };
+
+  SB.has = (scene, key) => scene.textures.exists(key) && key !== "__MISSING";
+
+  // decode every packed image once, then call done (the Boot scene waits for this)
+  SB.loadArt = function (scene, done) {
+    const data = SB.ART_DATA || {}, keys = Object.keys(data).filter((k) => !scene.textures.exists(k));
+    let left = keys.length;
+    if (!left) return done();
+    for (const k of keys) {
+      const img = new Image();
+      img.onload = () => { scene.textures.addImage(k, img); if (--left === 0) done(); };
+      img.onerror = () => { console.warn("art failed", k); if (--left === 0) done(); };
+      img.src = data[k];
+    }
+  };
+
+  // scale an image to its SB.ART size; Pip's poses share one scale so his body never changes size
+  SB.fit = function (img, key = img.texture.key, k = 1) {
+    const a = SB.ART[key] || {}, f = img.frame;
+    if (key.startsWith("pip_")) {
+      const ref = img.scene.textures.get("pip_mid").getSourceImage();
+      return img.setScale((SB.ART.pip_mid.w / ref.width) * k);
+    }
+    if (a.h) return img.setScale((a.h / f.height) * k);
+    if (a.w) return img.setScale((a.w / f.width) * k);
+    return img.setScale(k);
+  };
+})(window);
