@@ -150,7 +150,7 @@
       this.schemeBtns = SB.SCHEMES.map((s) => SB.button(this, { keys: "Keys", tap: "One button", drag: "Drag" }[s], () => { SB.saveScheme(s); this.refresh(); }, { size: 24, minW: 150, cream: true }));
       this.help = txt(this, "", 22, "#fff3dc", false);
       this.sndLabel = txt(this, "Sound", 30, "#3fc5b2");
-      this.sndBtn = SB.button(this, "", () => { SB.audio.setMuted(!SB.audio.muted()); SB.audio.init(); SB.audio.play("click"); this.refresh(); }, { size: 24, minW: 150, cream: true });
+      this.sndBtn = SB.button(this, "", () => { SB.audio.setMuted(!SB.audio.pref()); SB.audio.init(); SB.audio.play("click"); this.refresh(); }, { size: 24, minW: 150, cream: true });
       this.sndIcon = this.add.image(0, 0, "icon_sound");
       this.close = SB.button(this, "Done", () => this.done(), { size: 30, minW: 160 });
       this.input.keyboard.on("keydown-ESC", () => this.done());
@@ -165,7 +165,7 @@
       const cur = SB.defaultScheme();
       SB.SCHEMES.forEach((s, i) => { const b = this.schemeBtns[i]; b.bg.setTint(s === cur ? 0xffd35c : 0xffffff); b.label.setColor(s === cur ? "#1d1622" : "#6b6380"); });
       this.help.setText(SB.SCHEME_LABEL[cur]);
-      const m = SB.audio.muted();
+      const m = SB.audio.pref(); // the player's choice (tests force silence with ?mute regardless)
       this.sndBtn.label.setText(m ? "Off" : "On");
       this.sndIcon.setTexture(m ? "icon_mute" : "icon_sound");
     }

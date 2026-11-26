@@ -1,4 +1,4 @@
-# Scaredy Bat — Game Design Document (v0.2, 2026-10-16)
+# Scaredy Bat — Game Design Document (v0.3, 2026-11-26)
 
 
 ## 1. Overview
@@ -7,7 +7,7 @@
 | Pitch | A storm scattered Pip's friends through the dark cave. Pip, a bat who is scared of the dark, pings to find them and leads them home in a wobbly line. Pings are limited. |
 | Genre | Cozy puzzle-action, level based |
 | Platform | Web browser (itch.io), desktop + phone |
-| Engine | Phaser 3 (same stack as Cake Tower) |
+| Engine | Phaser 3 (same stack as Cake Tower); all art made in Google Flow, composed in code |
 | Language | English |
 | Length | 1–2 hours, ~20 levels in 4 cave areas |
 | Visual style | Doodle: thick brush-pen lines, flat colours (same family as Owl Stare) |
@@ -45,6 +45,17 @@ Light framing, told in a few doodle comic panels (no dialogue trees).
 - **Fail state (cozy):**
   - Bumping a hazard makes Pip startle; the last friend in the line gets spooked and runs back to where it was found, and Pip returns to the last lit mushroom.
   - There is no game over and no lives.
+
+### Friend abilities (v0.3)
+| Friend | Ability | Where it matters |
+|---|---|---|
+| Moley (mole) | digs through soft dirt walls | Low Ceiling, Breezy Hall |
+| Ribbit (frog) | hops small gaps; the others need a mushroom bridge (wakes when Pip pings or flies near it) | Two Friends, Spider Show-off, Home at Last |
+| Tiny (spider) | climbs a web strand out of a pit | Spider Garden |
+| Shelly (snail) | crosses wet puddles that spook the others | Drip Drop, Puddle Path |
+| Dusty (moth) | carries a light: Pip sees further while she is in the line | Moth in the Rafters and every Dusty level |
+
+A friend that cannot pass waits with a "?" until Pip brings the line back.
 
 ## 5. Controls (all three supported)
 | Scheme | Fly | Ping |
@@ -98,5 +109,4 @@ Stars per level:
 
 ## 11. Open questions
 - Bat name (working name Pip) and the game's final title.
-- Final friend roster and each friend's small ability (moth = light, snail = sticks to walls, frog = hops across water).
 - Number of pings per level (tune in prototype).

@@ -73,6 +73,24 @@ try {
   await sleep(100);
   const d = await state();
   check("drag: drag steers up-right, quick tap pings", b.x > a.x + 80 && b.y < a.y - 40 && b.p === 0 && d.p === 1, { a, b, d });
+
+  // menus with real clicks: story panels advance and finish, settings buttons change scheme and sound
+  const base = url.replace("?go&mute", "?mute");
+  const click = async (x, y) => { await mouse("mousePressed", x, y); await sleep(50); await mouse("mouseReleased", x, y); };
+  await send("Page.navigate", { url: base + "&story=intro" });
+  await sleep(2500);
+  for (let i = 0; i < 4; i++) { await click(640, 300); await sleep(600); }
+  const st = await ev("JSON.stringify({scene:SB.game.scene.getScenes(true).map(s=>s.scene.key),seen:SB.save.seen('intro')})").then(JSON.parse);
+  check("story: four taps go through the intro and mark it seen", st.seen && st.scene.includes("Title"), st);
+  await send("Page.navigate", { url: base + "&scene=Settings" });
+  await sleep(2500);
+  const pos = async (expr) => ev(`(()=>{const s=SB.game.scene.getScene('Settings'),b=${expr}.getBounds();return JSON.stringify([b.centerX,b.centerY])})()`).then(JSON.parse);
+  let [x, y] = await pos("s.schemeBtns[2]");
+  await click(x, y); await sleep(200);
+  [x, y] = await pos("s.sndBtn");
+  await click(x, y); await sleep(200);
+  const set = await ev("JSON.stringify({scheme:localStorage.getItem('scaredybat.scheme'),mute:localStorage.getItem('scaredybat.mute')})").then(JSON.parse);
+  check("settings: Drag and the sound button change the saved settings", set.scheme === "drag" && set.mute === "1", set);
   ws.close();
 } finally {
   chrome.kill();

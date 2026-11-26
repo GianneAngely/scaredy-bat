@@ -72,5 +72,5 @@
     for (let i = 0; i < n; i++) tone(type, f0, f1, i * 0.08, 0.07, type === "square" ? 0.04 : 0.09);
   }
 
-  SB.audio = { init, muted, setMuted, play: (name) => { try { SFX[name]?.(); } catch { /* audio is optional */ } }, squeak: (w) => { try { squeak(w); } catch { /* optional */ } } };
+  SB.audio = { init, muted, setMuted, pref: () => pref, play: (name) => { try { SFX[name]?.(); } catch { /* audio is optional */ } }, squeak: (w) => { try { squeak(w); } catch { /* optional */ } } };
 })(window);
