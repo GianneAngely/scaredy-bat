@@ -35,10 +35,20 @@
     layout() {
       const W = this.scale.width, H = this.scale.height, s = Math.min(1, W / 760, H / 640);
       this.cameras.main.setSize(W, H);
+      // portrait screens get the tall key art (Pip and his rings sit above the title band)
+      const tall = H > W;
+      this.bg.setTexture(tall ? "title_tall" : "title").setOrigin(0.5);
       cover(this.bg, W, H);
+      if (tall) {
+        // on wider portrait screens (tablets) the tall art overflows vertically: keep Pip's rings in view
+        const over = this.bg.displayHeight - H;
+        this.bg.setOrigin(0.5, 0).setY(-Math.min(over / 2, this.bg.displayHeight * 0.02));
+      }
       this.shade.setSize(W, H);
       // the key art shows Pip up top and the friends along the floor: the title sits in the band between
-      const y = H * 0.43;
+      // tall art: the title always starts below the bottom of Pip's rings (about 31% down the art)
+      const ringsEnd = tall ? this.bg.y + this.bg.displayHeight * 0.33 : 0;
+      const y = Math.max(H * 0.43, ringsEnd + this.title.height * s * 0.5);
       this.title.setPosition(W / 2, y).setScale(s);
       this.sub.setScale(s).setPosition(W / 2, y + this.title.displayHeight * 0.5 + this.sub.displayHeight * 0.3);
       this.play.setPosition(W / 2, this.sub.y + this.sub.displayHeight * 0.5 + 50 * s).setScale(s);

@@ -20,7 +20,7 @@
     // cave pieces, per area 0-3
     bg_0: {}, bg_1: {}, bg_2: {}, bg_3: {}, rock_0: {}, rock_1: {}, rock_2: {}, rock_3: {},
     d_moss: { w: 56 }, d_mossdrip: { w: 52 }, d_stalagmite: { h: 70 }, d_crystal: { h: 52 }, d_shroom: { h: 40 }, d_cobweb: { w: 70 },
-    title: {},
+    title: {}, title_tall: {},
   };
   // friends drawn facing left in the Flow sheet (the rest face the viewer or right)
   SB.FACES_LEFT = { moley: true, shelly: true };
