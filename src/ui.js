@@ -28,6 +28,14 @@
     return scene.add.nineslice(0, 0, key, undefined, Math.max(src.width * 0.2, w / k), src.height, cx, cx, c, c).setScale(k);
   };
 
+  // a Flow-made paper card that keeps its ink outline at a fixed weight whatever its size; card.fit(w, h)
+  SB.panel = function (scene) {
+    const src = scene.textures.get("panel").getSourceImage(), c = Math.round(src.height * 0.3), k = 1.1;
+    const card = scene.add.nineslice(0, 0, "panel", undefined, src.width, src.height, c, c, c, c).setScale(k);
+    card.fit = (w, h) => card.setSize(Math.max(2 * c + 2, w / k), Math.max(2 * c + 2, h / k));
+    return card;
+  };
+
   // a doodle button: returns a container with .setScale/.setPosition; fn runs on tap
   SB.button = function (scene, label, fn, opts = {}) {
     const size = opts.size || 30;

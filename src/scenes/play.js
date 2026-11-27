@@ -51,13 +51,12 @@
       this.threads = w.spiders.map((s) => this.add.image(s.x, s.top - 8, "web").setOrigin(0.5, 0).setDepth(6).setAlpha(0.85));
       this.spiderS = w.spiders.map((s) => SB.fit(this.add.image(s.x, s.y, "spider").setDepth(7)));
       this.dropS = [];
-      this.friendS = w.friends.map((f) => SB.fit(this.add.image(f.x, f.y + SB.C.F_HH, `f_${f.kind}`).setOrigin(0.5, 1).setDepth(5)));
+      this.friendS = w.friends.map((f) => SB.fit(this.add.image(f.x, f.y + SB.C.F_HH, `f_${f.kind}`).setOrigin(0.5, 1).setDepth(5).setFlipX(!!SB.FACES_LEFT[f.kind])));
       this.bubbles = w.friends.map(() => this.add.text(0, 0, "?", { fontFamily: SB.FONT, fontSize: "30px", fontStyle: "700", color: "#fff3dc", stroke: "#1d1622", strokeThickness: 6 }).setOrigin(0.5).setDepth(41).setVisible(false));
       this.flyS = w.fireflies.map((f) => SB.fit(this.add.image(f.x, f.y, "firefly").setDepth(26)));
       // a soft light behind Pip keeps the dark bat readable on the dark cave
       this.halo = this.add.image(0, 0, "brush").setDepth(29).setTint(0xfff3dc).setAlpha(0.22).setScale(0.62);
       this.bat = SB.fit(this.add.image(w.bat.x, w.bat.y, "pip_mid").setDepth(30));
-      this.sweat = SB.fit(this.add.image(0, 0, "sweat").setDepth(31).setVisible(false));
       this.windG = this.add.graphics().setDepth(22);
       this.windCells = [];
       for (let i = 0; i < L.wind.length; i++) if (L.wind[i]) this.windCells.push(i);
@@ -131,7 +130,9 @@
     layout() {
       const W = this.scale.width, H = this.scale.height, T = SB.C.T, cam = this.cameras.main;
       cam.setSize(W, H);
-      cam.setZoom(Math.min(H / (12 * T), W / (11 * T)));
+      // about 11 x 12 tiles in view, but never so far out that the screen shows past the cave's edge
+      const L = this.w.L;
+      cam.setZoom(Math.min(2, Math.max(Math.min(H / (12 * T), W / (11 * T)), H / (L.h * T), W / (L.w * T))));
       this.ui.setSize(W, H);
       const s = Math.min(1, W / 700), narrow = W < 600;
       const bellH = 34 * s;
@@ -206,7 +207,7 @@
     // centred stack of text lines (or a star row) plus a row of buttons; with no buttons, any tap/key closes it
     makeOverlay(lines, buttons, onClose) {
       const objs = [this.add.rectangle(0, 0, 10, 10, 0x141224, 0.72).setOrigin(0).setDepth(200).setInteractive()];
-      const card = SB.slice(this, "panel", 300, 200, 0.3).setDepth(200.5);
+      const card = SB.panel(this).setDepth(200.5);
       for (const [text, size, color] of lines) {
         if (text.stars !== undefined) {
           const row = this.add.container(0, 0, [0, 1, 2].map((k) => { const im = this.add.image((k - 1) * 70, 0, k < text.stars ? "star_on" : "star_off"); return im.setScale(60 / im.height); })).setSize(200, size).setDepth(201);
@@ -227,9 +228,8 @@
           const gap = 165 * s;
           btns.forEach((b, i) => b.setScale(s).setPosition(W / 2 + (i - (btns.length - 1) / 2) * gap, y + bh / 2));
           const cw = Math.min(W - 16, Math.max(...items.map((o) => o.displayWidth || o.width * s), btns.length * gap) + 70 * s);
-          card.setScale(1);
-          const k = (total + 50 * s) / card.height;
-          card.setSize(cw / k, card.height).setScale(k).setPosition(W / 2, H / 2);
+          card.fit(cw, total + 50 * s);
+          card.setPosition(W / 2, H / 2);
         },
       };
       ov.layout();
@@ -334,7 +334,6 @@
       this.bat.setFlipX(b.face < 0 && tex !== "pip_scared");
       this.bat.setAlpha(b.invuln > 0 && Math.floor(now / 90) % 2 ? 0.4 : 1);
       this.halo.setPosition(b.x, b.y);
-      this.sweat.setVisible(scared && Math.floor(now / 600) % 2 === 0).setPosition(b.x + 22, b.y - 30 + ((now / 600) % 1) * 8);
 
       // friends: each kind moves a little differently; "?" when waiting at something only another friend can pass
       const nest = w.L.nest;
@@ -353,7 +352,7 @@
         if (f.state === "home") s.setPosition(nest.x - 36 + (homeK++ % 5) * 18, nest.y - 10 - (gait === "fly" ? 26 : 0) + Math.sin(now / 200 + i) * 2).setScale(k * 0.85);
         else s.setPosition(f.x, f.y + SB.C.F_HH + dy).setScale(k * sx, k);
         s.setAngle(ang);
-        if (Math.abs(f.vx) > 5) s.setFlipX(f.vx < 0);
+        if (Math.abs(f.vx) > 5) s.setFlipX((f.vx < 0) !== !!SB.FACES_LEFT[f.kind]);
         s.setDepth(f.found ? 25 : 5);
         const q = this.bubbles[i], waiting = f.state === "line" && f.wait && f.wait !== "wall";
         q.setVisible(waiting).setPosition(f.x, f.y - 34 - Math.abs(Math.sin(now / 250)) * 6).setText(f.wait === "wet" ? "eek" : "?");

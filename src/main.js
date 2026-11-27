@@ -11,7 +11,6 @@
     create() {
       SB.makeBrush(this);
       SB.loadArt(this, () => {
-        SB.placeholders?.(this);
         if (Q.has("story")) this.scene.start("Story", { story: Q.get("story"), next: ["Title"] });
         else if (/[?&](level|auto|go)\b/.test(location.search)) this.scene.start("Play");
         else if (Q.has("scene")) this.scene.start(Q.get("scene"), { from: "Title" });

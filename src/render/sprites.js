@@ -13,7 +13,7 @@
     // props and hazards
     nest: { w: 150 }, mush_off: { h: 56 }, mush_on: { h: 56 }, stal: { h: 46 }, spider: { h: 40 },
     drop: { h: 16 }, firefly: { h: 22 }, bridge_off: { w: 100 }, bridge_on: { w: 100 }, dirt: { w: 50 },
-    puddle: { w: 96 }, web: { w: 30 }, sweat: { h: 16 }, crumb: { h: 14 },
+    puddle: { w: 96 }, web: { w: 30 }, crumb: { h: 14 },
     // HUD and menus
     bell_on: { h: 40 }, bell_off: { h: 40 }, star_on: { h: 40 }, star_off: { h: 40 },
     btn: {}, btn_cream: {}, btn_round: {}, panel: {}, cell: {}, cell_lock: {}, icon_gear: {}, icon_sound: {}, icon_mute: {},
@@ -22,6 +22,8 @@
     d_moss: { w: 56 }, d_mossdrip: { w: 52 }, d_stalagmite: { h: 70 }, d_crystal: { h: 52 }, d_shroom: { h: 40 }, d_cobweb: { w: 70 },
     title: {},
   };
+  // friends drawn facing left in the Flow sheet (the rest face the viewer or right)
+  SB.FACES_LEFT = { moley: true, shelly: true };
   // story panels: 4 + 3 + 3 + 3 + 4 wordless doodle panels (see src/scenes/story.js)
   SB.STORIES = {
     intro: ["st_intro_1", "st_intro_2", "st_intro_3", "st_intro_4"],

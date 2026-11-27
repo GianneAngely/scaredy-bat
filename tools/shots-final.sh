@@ -2,7 +2,7 @@
 # Final screenshots: every screen at desktop (1280x720) and phone (390x844), every level lit, story panels.
 # Output in report/final-1126/ (raw PNGs); contact sheets are made by tools/sheet.py afterwards.
 cd "$(dirname "$0")/.." || exit 1
-H='const until=(f,extra=0)=>new Promise(r=>{const i=setInterval(()=>{if(f()){clearInterval(i);setTimeout(r,extra)}},16)});const w=()=>SB.play.w;'
+H='const until=(f,extra=0)=>new Promise(r=>{const i=setInterval(()=>{if(f()){clearInterval(i);setTimeout(r,extra)}},16)});const w=()=>(SB.play&&SB.play.w)||{pings:[],line:()=>[]};'
 a() { echo "(async()=>{ $H $1 })()"; }
 O=${1:-report/final-1126}; mkdir -p "$O/levels" "$O/screens" "$O/story"
 STARS="localStorage.setItem('scaredybat.v1','{\"stars\":{\"0\":3,\"1\":2,\"2\":3,\"3\":1,\"4\":3,\"5\":2},\"seen\":{\"intro\":1}}'); SB.game.scene.getScenes(true).forEach(s=>s.scene.restart()); await new Promise(r=>setTimeout(r,600)); return 1"

@@ -2,7 +2,6 @@
 (function (root) {
   "use strict";
   const SB = root.SB = root.SB || {};
-  const KINDS = ["moley", "ribbit", "tiny", "shelly", "dusty"];
   const txt = (scene, s, size, color, bold = true) => scene.add.text(0, 0, s, { fontFamily: SB.FONT, fontSize: `${size}px`, fontStyle: bold ? "700" : "400", color, stroke: "#1d1622", strokeThickness: Math.round(size / 6), align: "center" }).setOrigin(0.5);
 
   // cover-fit an image to W x H (fills the screen, crops the overflow)
@@ -14,9 +13,7 @@
     create() {
       this.cameras.main.setBackgroundColor(SB.NIGHT);
       this.bg = this.add.image(0, 0, "title");
-      this.shade = this.add.rectangle(0, 0, 10, 10, 0x141224, 0.35).setOrigin(0);
-      this.bat = SB.fit(this.add.image(0, 0, "pip_mid"));
-      this.pals = KINDS.map((k) => SB.fit(this.add.image(0, 0, `f_${k}`)).setOrigin(0.5, 1));
+      this.shade = this.add.rectangle(0, 0, 10, 10, 0x141224, 0.3).setOrigin(0);
       this.title = txt(this, "Scaredy Bat", 104, "#f6c445");
       this.sub = txt(this, "a little bat who is scared of the dark", 30, "#fff3dc", false);
       this.play = SB.button(this, "Play", () => this.go(), { size: 42, minW: 220 });
@@ -40,22 +37,13 @@
       this.cameras.main.setSize(W, H);
       cover(this.bg, W, H);
       this.shade.setSize(W, H);
-      this.batY = H * 0.24;
-      this.bat.setPosition(W / 2, this.batY).setScale((SB.ART.pip_mid.w * 2.2 * s) / this.textures.get("pip_mid").getSourceImage().width);
-      this.title.setPosition(W / 2, H * 0.47).setScale(s);
-      this.sub.setPosition(W / 2, H * 0.47 + 72 * s).setScale(s);
-      this.play.setPosition(W / 2, H * 0.47 + 150 * s).setScale(s);
-      this.story.setPosition(W / 2, H * 0.47 + 225 * s).setScale(s);
+      // the key art shows Pip up top and the friends along the floor: the title sits in the band between
+      const y = H * 0.43;
+      this.title.setPosition(W / 2, y).setScale(s);
+      this.sub.setScale(s).setPosition(W / 2, y + this.title.displayHeight * 0.5 + this.sub.displayHeight * 0.3);
+      this.play.setPosition(W / 2, this.sub.y + this.sub.displayHeight * 0.5 + 50 * s).setScale(s);
+      this.story.setPosition(56 * s + 10, 40 * s).setScale(s);
       this.gear.setPosition(W - 44 * s, 44 * s).setScale(s);
-      this.palY = Math.min(H - 20 * s, H * 0.47 + 330 * s);
-      this.pals.forEach((p, i) => { p.setPosition(W / 2 + (i - 2) * 92 * s, this.palY).setScale((SB.ART[p.texture.key].h * 1.5 * s) / p.height); });
-    }
-
-    update(t) {
-      const f = ["pip_up", "pip_mid", "pip_down", "pip_mid"][Math.floor(t / 110) % 4];
-      this.bat.setTexture(f);
-      this.bat.y = this.batY + Math.sin(t / 400) * 8;
-      this.pals.forEach((p, i) => (p.y = this.palY - Math.abs(Math.sin(t / 200 + i)) * 6));
     }
   }
 
@@ -144,7 +132,7 @@
 
     create() {
       this.dim = this.add.rectangle(0, 0, 10, 10, 0x141224, 0.75).setOrigin(0).setInteractive();
-      this.card = SB.slice(this, "panel", 600, 520, 0.3);
+      this.card = SB.panel(this);
       this.head = txt(this, "Settings", 52, "#f6c445");
       this.ctlLabel = txt(this, "Controls", 30, "#3fc5b2");
       this.schemeBtns = SB.SCHEMES.map((s) => SB.button(this, { keys: "Keys", tap: "One button", drag: "Drag" }[s], () => { SB.saveScheme(s); this.refresh(); }, { size: 24, minW: 150, cream: true }));
@@ -179,18 +167,18 @@
       const W = this.scale.width, H = this.scale.height, s = Math.min(1, W / 660, H / 600);
       this.cameras.main.setSize(W, H);
       this.dim.setSize(W, H);
-      const cy = H / 2, cw = Math.min(W - 16, 620 * s), ch = 520 * s;
-      const k = ch / this.card.height;
-      this.card.setScale(k).setSize(cw / k, this.card.height).setPosition(W / 2, cy);
-      this.head.setPosition(W / 2, cy - 205 * s).setScale(s);
-      this.ctlLabel.setPosition(W / 2, cy - 135 * s).setScale(s);
+      const cy = H / 2, cw = Math.min(W - 16, 620 * s), ch = 450 * s;
+      this.card.fit(cw, ch);
+      this.card.setPosition(W / 2, cy);
+      this.head.setPosition(W / 2, cy - 175 * s).setScale(s);
+      this.ctlLabel.setPosition(W / 2, cy - 115 * s).setScale(s);
       const gap = Math.min(175 * s, (cw - 30) / 3);
       this.schemeBtns.forEach((b, i) => b.setPosition(W / 2 + (i - 1) * gap, cy - 80 * s).setScale(Math.min(s, gap / 175)));
       this.help.setPosition(W / 2, cy - 30 * s).setScale(s);
       this.sndLabel.setPosition(W / 2 - 60 * s, cy + 40 * s).setScale(s);
       this.sndBtn.setPosition(W / 2 + 70 * s, cy + 40 * s).setScale(s);
       this.sndIcon.setPosition(W / 2 - 140 * s, cy + 40 * s).setScale((44 * s) / this.sndIcon.height);
-      this.close.setPosition(W / 2, cy + 170 * s).setScale(s);
+      this.close.setPosition(W / 2, cy + 140 * s).setScale(s);
     }
   }
 

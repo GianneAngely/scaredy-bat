@@ -24,6 +24,7 @@ ap.add_argument("--keep-small", type=int, default=0)
 ap.add_argument("--pad", type=int, default=6)
 ap.add_argument("--rows", type=float, default=6)
 ap.add_argument("--fill-holes", type=int, default=0, help="also clear enclosed paper areas bigger than N px")
+ap.add_argument("--no-defringe", action="store_true", help="keep pale edges (for pale line art such as webs)")
 a = ap.parse_args()
 
 img = np.array(Image.open(a.src).convert("RGB")).astype(np.int16)
@@ -66,11 +67,19 @@ for k, i in enumerate(big):
     # soft edge: feather 1 px, and darken fringe pixels that still carry paper colour
     alpha = cv2.GaussianBlur(m.astype(np.float32), (3, 3), 0.7)
     alpha = np.clip(alpha * 1.15, 0, 1) * m.astype(np.float32) + alpha * (1 - m) * 0.0
-    edge = (m == 1) & (cv2.erode(m, np.ones((3, 3), np.uint8)) == 0)
     px = rgb.astype(np.float32).copy()
-    pale = edge & (dist < a.tol * 2.2)
-    px[pale] = px[pale] * 0.45  # pull pale fringe toward ink
-    x, y, w, h = stats[i, :4]
+    if not a.no_defringe:
+        # the outer 2 px: paper-tinted antialias pixels fade out and take the ink colour, so no light halo
+        band = (m == 1) & (cv2.erode(m, np.ones((5, 5), np.uint8)) == 0)
+        # every sprite has a dark ink outline, so anything lighter than ink in the outer band is paper fringe
+        lum = px @ np.array([0.299, 0.587, 0.114], np.float32)
+        plum = float(np.dot(paper, [0.299, 0.587, 0.114]))
+        pale = np.clip((lum - 70) / (plum - 70), 0, 1) * band
+        alpha = alpha * (1 - pale)
+        ink = np.array([21, 18, 24], np.float32)
+        px = px * (1 - pale[..., None]) + ink * pale[..., None]
+    ys, xs = np.nonzero(m)
+    x, y, w, h = xs.min(), ys.min(), xs.max() - xs.min() + 1, ys.max() - ys.min() + 1
     p = a.pad
     x0, y0, x1, y1 = max(0, x - p), max(0, y - p), min(W, x + w + p), min(H, y + h + p)
     rgba = np.dstack([px[y0:y1, x0:x1], (alpha[y0:y1, x0:x1] * 255)]).clip(0, 255).astype(np.uint8)

@@ -20,7 +20,10 @@ for k, f in enumerate(a.files):
     im = Image.open(f).convert("RGBA")
     if a.zoom:
         im = im.resize((int(im.width * a.zoom), int(im.height * a.zoom)), Image.NEAREST)
-        cx, cy = im.width // 2, im.height // 2
+        # centre the crop on the sprite's outline (left edge at mid height) so halos and fringes show
+        a_ = im.split()[3]; cy = im.height // 2
+        row = [x for x in range(im.width) if a_.getpixel((x, cy)) > 128]
+        cx = (row[0] if row else im.width // 2) + C // 4
         im = im.crop((cx - C // 2, cy - C // 2, cx + C // 2, cy + C // 2))
     else:
         s = min((C - 16) / im.width, (C - 16) / im.height)
