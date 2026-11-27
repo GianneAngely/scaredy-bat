@@ -22,32 +22,29 @@
     const T = SB.C.T, W = L.w * T, H = L.h * T, img = (k) => scene.textures.get(k).getSourceImage();
     const { tex, ctx } = canvas(scene, key, W, H);
     const solid = (c, r) => c < 0 || r < 0 || c >= L.w || r >= L.h || L.solid[r * L.w + c] === 1;
-    const tile = (c2, im, tw) => {
-      const th = (im.height * tw) / im.width;
-      for (let j = 0; j * th < H; j++) for (let i = 0; i * tw < W; i++) {
-        c2.save(); c2.translate(i * tw + (i % 2 ? tw : 0), j * th + (j % 2 ? th : 0)); c2.scale(i % 2 ? -1 : 1, j % 2 ? -1 : 1);
-        c2.drawImage(im, 0, 0, tw, th); c2.restore();
-      }
-    };
-    // break up the mirror pattern: soft-edged patches cut from random spots of the same texture
-    const breakUp = (c2, im, tw, size, sd) => {
-      const k = tw / im.width, P = Math.round(size), pr = rng(sd);
+    // Fill the canvas from a Flow texture with no repeat and no mirror: overlapping soft-edged patches cut
+    // from random spots of the texture, laid on a jittered grid in random order so every point sits inside a
+    // patch's solid core. tw: how wide the whole texture image is drawn; size: patch size in px.
+    const quilt = (c2, im, tw, size, sd) => {
+      const k = tw / im.width, P = Math.round(size), S = P * 0.55, pr = rng(sd);
       const patch = document.createElement("canvas"); patch.width = patch.height = P;
       const pc = patch.getContext("2d");
-      for (let n = 0; n < ((W * H) / (P * P)) * 1.6; n++) {
+      const spots = [];
+      for (let y = -S / 2; y < H + S; y += S) for (let x = -S / 2; x < W + S; x += S) spots.push([x + (pr() - 0.5) * S * 0.1, y + (pr() - 0.5) * S * 0.1, pr()]);
+      spots.sort((a, b) => a[2] - b[2]);
+      for (const [x, y] of spots) {
         const sx = pr() * Math.max(1, im.width - P / k), sy = pr() * Math.max(1, im.height - P / k);
         pc.globalCompositeOperation = "source-over"; pc.clearRect(0, 0, P, P);
         pc.drawImage(im, sx, sy, P / k, P / k, 0, 0, P, P);
-        const g = pc.createRadialGradient(P / 2, P / 2, P * 0.25, P / 2, P / 2, P / 2);
+        const g = pc.createRadialGradient(P / 2, P / 2, P * 0.46, P / 2, P / 2, P / 2);
         g.addColorStop(0, "#000"); g.addColorStop(1, "rgba(0,0,0,0)");
         pc.globalCompositeOperation = "destination-in"; pc.fillStyle = g; pc.fillRect(0, 0, P, P);
-        c2.drawImage(patch, pr() * W - P / 2, pr() * H - P / 2);
+        c2.drawImage(patch, x - P / 2, y - P / 2);
       }
     };
     const layer = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; return c.getContext("2d"); };
     // back wall
-    tile(ctx, img(`bg_${area}`), 20 * T);
-    breakUp(ctx, img(`bg_${area}`), 20 * T, 9 * T, seed * 17 + area);
+    quilt(ctx, img(`bg_${area}`), 20 * T, 9 * T, seed * 17 + area);
     // push the back wall back: a wash of the area's air colour, so the rock in front reads clearly
     ctx.globalAlpha = 0.72; ctx.fillStyle = SB.AREA_PAL[area].airDeep; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
     // rock mask from wobbly blobs per rock tile (inner tiles filled square so there are no pinholes)
@@ -69,8 +66,7 @@
     rim.globalCompositeOperation = "source-in"; rim.fillStyle = "#17121c"; rim.fillRect(0, 0, W, H);
     ctx.drawImage(rim.canvas, 0, 0);
     const rock = layer();
-    tile(rock, img(`rock_${area}`), 5 * T);
-    breakUp(rock, img(`rock_${area}`), 5 * T, 4 * T, seed * 131 + area);
+    quilt(rock, img(`rock_${area}`), 7 * T, 4 * T, seed * 131 + area);
     rock.globalCompositeOperation = "destination-in";
     rock.drawImage(mask(0), 0, 0);
     ctx.drawImage(rock.canvas, 0, 0);

@@ -145,6 +145,8 @@
       this.gear.setScale(s).setPosition(30 * s + 6, btn ? H - this.input2.btnR * 3.1 : H - 32 * s);
       this.menuBtn.setScale(s).setPosition(W - 50 * s - 6, btn ? H - this.input2.btnR * 4.7 : H - 26 * s);
       this.placeButtons();
+      // phones: Pip is small on screen, so his cream glow is a little stronger
+      this.halo.setAlpha(Math.min(W, H) < 600 ? 0.34 : 0.22).setScale(Math.min(W, H) < 600 ? 0.72 : 0.62);
       // RenderTexture.resize keeps the old backing texture in Phaser 3.90, so make a fresh one per size
       const dw = Math.ceil(W / cam.zoom) + 2 * PAD, dh = Math.ceil(H / cam.zoom) + 2 * PAD;
       if (!this.dark || this.dark.width !== dw || this.dark.height !== dh) {
