@@ -79,7 +79,7 @@
       this.ui = this.cameras.add(0, 0, this.scale.width, this.scale.height);
 
       this.input2 = new SB.Input(this, SB.defaultScheme());
-      this.pilot = Q.has("auto") ? SB.autoPilot(w) : null;
+      this.pilot = Q.has("auto") ? SB.autoPilot(w, { noPing: Q.has("noping") }) : null; // ?auto&noping: proof that pinging is needed
       this.buildHud();
       this.scale.on("resize", this.layout, this);
       const hidden = () => this.started && !this.overlay && !this.w.done && !this.pilot && this.pauseGame();
@@ -275,7 +275,7 @@
           const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H);
           objs[0].setSize(W, H);
           // shrink the card to fit, but never text below 18 px: narrow screens wrap instead
-          const s = Math.max(Math.min(u, (H - 40) / 640, (W - 32) / 560), 18 / 22);
+          const s = Math.max(Math.min(u, (H - 40) / 640, (W - 32) / 560), 0.9);
           for (const t of texts) t.setWordWrapWidth(Math.max(200, (W - 72) / s));
           const items = objs.slice(1), hs = items.map((o) => (o.setScale(s), (o.displayHeight || o.height * s) + 12 * s));
           const col = btns.length && btns.length * 175 * s > W - 40, bh = !btns.length ? 0 : col ? btns.length * 66 * s + 10 : 90 * s;

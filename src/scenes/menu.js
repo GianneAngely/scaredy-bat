@@ -441,8 +441,11 @@
       const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H);
       this.cameras.main.setSize(W, H);
       // contain-fit with room for the bottom bar
-      const bar = 70 * u, s = Math.min((W - 24) / this.img.width, (H - bar - 16) / this.img.height);
-      this.img.setScale(s).setPosition(W / 2, (H - bar) / 2);
+      // the panel fills the width (16 px margin) or the height above the bottom bar, whichever is smaller, and sits
+      // in the middle of the screen; on tall phones the hint goes just under the panel
+      const bar = 70 * u, s = Math.min((W - 32) / this.img.width, (H - 2 * bar - 16) / this.img.height);
+      const tall = H > W * 1.3;
+      this.img.setScale(s).setPosition(W / 2, tall ? H / 2 : (H - bar) / 2);
       const y = H - bar / 2, n = this.keys.length, g = this.dots.clear();
       // page dots: plain circles (stars mean score in this game)
       for (let i = 0; i < n; i++) {
@@ -450,7 +453,8 @@
         g.fillStyle(i <= this.k ? 0xf6c445 : 0x5d566e, 1).fillCircle(x, y, 8 * u).lineStyle(2, 0x1d1622, 1).strokeCircle(x, y, 8 * u);
       }
       this.skip.setScale(u).setPosition(W - 12 - this.skip.width * u / 2, y);
-      this.hint.setScale(u).setVisible(W > 520).setPosition(12 + this.hint.width * u / 2, y);
+      if (tall) this.hint.setScale(u).setVisible(true).setPosition(W / 2, this.img.y + this.img.height * s / 2 + 30 * u);
+      else this.hint.setScale(u).setVisible(W > 520).setPosition(12 + this.hint.width * u / 2, y);
     }
   }
 

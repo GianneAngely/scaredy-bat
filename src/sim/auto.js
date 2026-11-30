@@ -89,7 +89,7 @@
       st.route.forEach((p, i) => { if (Math.hypot(p.x - b.x, p.y - b.y) < Math.hypot(st.route[k].x - b.x, st.route[k].y - b.y)) k = i; });
       const aim = st.route[Math.min(k + 2, st.route.length - 1)];
       // wait for walkers that fell behind, and for a spider right ahead to climb away
-      const behind = line.some((f) => f.wait !== "gap" && f.wait !== "wet" && (SB.KINDS[f.kind].move === "walk" ? Math.abs(f.x - b.x) : Math.hypot(f.x - b.x, f.y - b.y)) > 300);
+      const behind = line.some((f) => !f.wait && (SB.KINDS[f.kind].move === "walk" ? Math.abs(f.x - b.x) : Math.hypot(f.x - b.x, f.y - b.y)) > 300);
       const spider = w.spiders.find((s) => Math.abs(s.x - aim.x) < T * 1.6 && Math.abs(s.x - b.x) > T * 0.7 && Math.abs(s.x - b.x) < T * 2.5 && b.y + SB.C.BAT_HH > s.top && s.y + SB.C.SPIDER_R + 10 > b.y - SB.C.BAT_HH && Math.sign(s.x - b.x) === Math.sign(aim.x - b.x));
       const dx = aim.x - b.x;
       const it = { mode: "flap", mx: behind || spider ? 0 : Math.abs(dx) > 10 ? Math.sign(dx) : 0, my: 0, hold: false, flap: false, ping: false };
