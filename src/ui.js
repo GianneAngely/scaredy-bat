@@ -25,6 +25,50 @@
     setSeen(story) { const d = this.load(); d.seen = { ...d.seen, [story]: 1 }; this.write(d); },
   };
 
+  // The one spacing scale: every margin, padding and gap in every layout is one of these (CSS px, not scaled).
+  // Panels get G.m inner padding on all four sides; groups are G.m apart, items in a group G.s, tight pairs G.xs.
+  const G = SB.GAP = { xs: 8, s: 16, m: 24, l: 32 };
+
+  // the box a layout reasons about: a button's tap area (its container size), else what is drawn
+  SB.box = (o) => {
+    if (o.type === "Container" && o.width) { const w = o.width * Math.abs(o.scaleX), h = o.height * Math.abs(o.scaleY); return new Phaser.Geom.Rectangle(o.x - w / 2, o.y - h / 2, w, h); }
+    return o.getBounds();
+  };
+  SB.bbox = (items) => {
+    const bs = items.filter((o) => o.visible !== false).map(SB.box);
+    const x0 = Math.min(...bs.map((b) => b.x)), y0 = Math.min(...bs.map((b) => b.y)), x1 = Math.max(...bs.map((b) => b.right)), y1 = Math.max(...bs.map((b) => b.bottom));
+    return new Phaser.Geom.Rectangle(x0, y0, x1 - x0, y1 - y0);
+  };
+  // move a group so its bounding box is centred on (cx, cy)
+  SB.centerOn = (items, cx, cy) => {
+    const b = SB.bbox(items), dx = cx - b.centerX, dy = cy - b.centerY;
+    items.forEach((o) => o.setPosition(o.x + dx, o.y + dy));
+  };
+  // stack items top to bottom from y (centred on x), each followed by its gap; returns the y after the last one
+  SB.stack = (items, x, y, gaps) => {
+    items.forEach((o, i) => {
+      if (o.visible === false) return;
+      const h = SB.box(o).height;
+      o.setPosition(x, y + h / 2);
+      y += h + (Array.isArray(gaps) ? gaps[i] ?? G.s : gaps);
+    });
+    return y;
+  };
+  // a row of items side by side, centred on (cx, cy), G.s apart
+  SB.row = (items, cx, cy, gap = G.s) => {
+    const ws = items.map((o) => SB.box(o).width), tw = ws.reduce((a, b) => a + b, 0) + gap * (items.length - 1);
+    let x = cx - tw / 2;
+    items.forEach((o, i) => { o.setPosition(x + ws[i] / 2, cy); x += ws[i] + gap; });
+    return tw;
+  };
+  // fit a panel around its content with the same padding on all four sides; returns the spacing check for it
+  SB.wrap = (name, card, items, pad = G.m) => {
+    const b = SB.bbox(items);
+    card.fit(b.width + 2 * pad, b.height + 2 * pad);
+    card.setPosition(b.centerX, b.centerY);
+    return { name, kind: "panel", card, pad, items };
+  };
+
   // UI scale for a W x H screen: from the short side, never below 0.9, so a 30 px button stays at least 48 px
   // tall (finger size) on a phone, and never above 1.25 on big screens
   SB.uiScale = (W, H) => Math.max(0.9, Math.min(1.25, Math.min(W, H) / 600));

@@ -20,10 +20,19 @@
   // never reads as a hazard (hazards keep their bright colours and a pink glow). Blue crystals are not decor: they
   // are the gems. Also makes `${key}_dirt` (soft dirt, quilted brown soil with frames "d<i>" per tile) and
   // `${key}_s<k>` (each secret wall drawn as rock, faded out in Play once a ping finds it).
+  // HD: everything is drawn at SB.caveRes(L) pixels per world pixel (up to 2, so ink outlines stay sharp on a
+  // 2x screen at the game's zoom) and the cave is cut into chunks of at most 2048 px, which every phone GPU takes.
+  // Returns { res, chunks: [{ key, x, y }] } (x, y in world px); every texture here is shown at scale 1 / res.
+  SB.caveRes = (L) => Math.min(2, Math.sqrt(12e6 / (L.w * L.h * SB.C.T * SB.C.T))); // canvas area stays under 12 Mpx (iOS limit 16.7)
   SB.drawCave = function (scene, key, L, seed = 1, area = 0) {
-    const { rng, canvas, blob } = SB.art;
-    const T = SB.C.T, W = L.w * T, H = L.h * T, img = (k) => scene.textures.get(k).getSourceImage();
-    const { tex, ctx } = canvas(scene, key, W, H);
+    const { rng, canvas: texCanvas, blob } = SB.art;
+    const T = SB.C.T, W = L.w * T, H = L.h * T, img = (k) => scene.textures.get(k).getSourceImage(), RES = SB.caveRes(L);
+    // a Phaser canvas texture of w x h world px, drawn at RES
+    const canvas = (sc, k, w, h) => { const o = texCanvas(sc, k, Math.ceil(w * RES), Math.ceil(h * RES)); o.ctx.setTransform(RES, 0, 0, RES, 0, 0); return o; };
+    // copy a whole full-resolution canvas onto ctx at world offset (dx, dy), whatever ctx's transform
+    const blit = (c, src, dx = 0, dy = 0) => { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(src, Math.round(dx * RES), Math.round(dy * RES)); c.restore(); };
+    const main = document.createElement("canvas"); main.width = Math.ceil(W * RES); main.height = Math.ceil(H * RES);
+    const ctx = main.getContext("2d"); ctx.setTransform(RES, 0, 0, RES, 0, 0);
     const fake = new Set(L.fake);
     const solid = (c, r) => c < 0 || r < 0 || c >= L.w || r >= L.h || L.solid[r * L.w + c] === 1;
     // Fill the canvas from a Flow texture with no repeat and no mirror: overlapping soft-edged patches cut
@@ -32,31 +41,31 @@
     const quilt = (c2, im, tw, size, sd) => quiltBox(c2, im, tw, size, sd, 0, 0, W, H);
     const quiltBox = (c2, im, tw, size, sd, X0, Y0, BW, BH) => {
       const k = tw / im.width, P = Math.round(size), S = P * 0.55, pr = rng(sd);
-      const patch = document.createElement("canvas"); patch.width = patch.height = P;
+      const PR = Math.ceil(P * RES), patch = document.createElement("canvas"); patch.width = patch.height = PR; // P world px at RES
       const pc = patch.getContext("2d");
       const spots = [];
       for (let y = Y0 - S / 2; y < Y0 + BH + S; y += S) for (let x = X0 - S / 2; x < X0 + BW + S; x += S) spots.push([x + (pr() - 0.5) * S * 0.1, y + (pr() - 0.5) * S * 0.1, pr()]);
       spots.sort((a, b) => a[2] - b[2]);
       for (const [x, y] of spots) {
         const sx = pr() * Math.max(1, im.width - P / k), sy = pr() * Math.max(1, im.height - P / k);
-        pc.globalCompositeOperation = "source-over"; pc.clearRect(0, 0, P, P);
-        pc.drawImage(im, sx, sy, P / k, P / k, 0, 0, P, P);
-        const g = pc.createRadialGradient(P / 2, P / 2, P * 0.46, P / 2, P / 2, P / 2);
+        pc.globalCompositeOperation = "source-over"; pc.clearRect(0, 0, PR, PR);
+        pc.drawImage(im, sx, sy, P / k, P / k, 0, 0, PR, PR);
+        const g = pc.createRadialGradient(PR / 2, PR / 2, PR * 0.46, PR / 2, PR / 2, PR / 2);
         g.addColorStop(0, "#000"); g.addColorStop(1, "rgba(0,0,0,0)");
-        pc.globalCompositeOperation = "destination-in"; pc.fillStyle = g; pc.fillRect(0, 0, P, P);
-        c2.drawImage(patch, x - P / 2, y - P / 2);
+        pc.globalCompositeOperation = "destination-in"; pc.fillStyle = g; pc.fillRect(0, 0, PR, PR);
+        c2.drawImage(patch, x - P / 2, y - P / 2, P, P);
       }
     };
-    const layer = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; return c.getContext("2d"); };
+    const layer = () => { const c = document.createElement("canvas"); c.width = main.width; c.height = main.height; const x = c.getContext("2d"); x.setTransform(RES, 0, 0, RES, 0, 0); return x; };
     // back wall
     quilt(ctx, img(`bg_${area}`), 20 * T, 9 * T, seed * 17 + area);
     // push the back wall back: a wash of the area's air colour, so the rock in front reads clearly
     ctx.globalAlpha = 0.72; ctx.fillStyle = SB.AREA_PAL[area].airDeep; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
     // rock mask from wobbly blobs per rock tile (inner tiles filled square so there are no pinholes)
     const mask = (grow, is = solid, wide = W, high = H, ox = 0, oy = 0) => {
-      const m = document.createElement("canvas"); m.width = wide; m.height = high;
+      const m = document.createElement("canvas"); m.width = Math.ceil(wide * RES); m.height = Math.ceil(high * RES);
       const mc = m.getContext("2d");
-      mc.translate(-ox, -oy);
+      mc.setTransform(RES, 0, 0, RES, -ox * RES, -oy * RES);
       maskInto(mc, grow, is);
       return m;
     };
@@ -79,47 +88,47 @@
       const ox = Math.min(...cs.map(([c]) => c)) * T - T, oy = Math.min(...cs.map(([, r]) => r)) * T - T;
       const pw = (Math.max(...cs.map(([c]) => c)) + 2) * T - ox, ph = (Math.max(...cs.map(([, r]) => r)) + 2) * T - oy;
       const out = canvas(scene, k, pw, ph);
-      const rim = document.createElement("canvas"); rim.width = pw; rim.height = ph;
+      const rim = document.createElement("canvas"); rim.width = out.tex.width; rim.height = out.tex.height;
       const rc = rim.getContext("2d");
       rc.drawImage(mask(6, is, pw, ph, ox, oy), 0, 0);
-      rc.globalCompositeOperation = "source-in"; rc.fillStyle = "#17121c"; rc.fillRect(0, 0, pw, ph);
-      out.ctx.drawImage(rim, 0, 0);
-      const tx = document.createElement("canvas"); tx.width = pw; tx.height = ph;
+      rc.globalCompositeOperation = "source-in"; rc.fillStyle = "#17121c"; rc.fillRect(0, 0, rim.width, rim.height);
+      blit(out.ctx, rim);
+      const tx = document.createElement("canvas"); tx.width = rim.width; tx.height = rim.height;
       const tc = tx.getContext("2d");
-      tc.translate(-ox, -oy);
+      tc.setTransform(RES, 0, 0, RES, -ox * RES, -oy * RES);
       quiltBox(tc, tw.im, tw.w, 4 * T, sd, ox, oy, pw, ph);
       tc.setTransform(1, 0, 0, 1, 0, 0);
       tc.globalCompositeOperation = "destination-in";
       tc.drawImage(mask(0, is, pw, ph, ox, oy), 0, 0);
-      out.ctx.drawImage(tx, 0, 0);
+      blit(out.ctx, tx);
       out.tex.customData = { ox, oy };
       return out;
     };
-    const bgCopy = layer(); bgCopy.drawImage(ctx.canvas, 0, 0);
+    const bgCopy = layer(); blit(bgCopy, main);
     const rockTex = layer();
     quilt(rockTex, img(`rock_${area}`), 7 * T, 4 * T, seed * 131 + area);
     const stone = (is) => {
       const out = layer();
-      out.drawImage(mask(6, is), 0, 0);
+      blit(out, mask(6, is));
       out.globalCompositeOperation = "source-in"; out.fillStyle = "#17121c"; out.fillRect(0, 0, W, H);
-      const rock = layer(); rock.drawImage(rockTex.canvas, 0, 0);
-      rock.globalCompositeOperation = "destination-in"; rock.drawImage(mask(0, is), 0, 0);
-      out.globalCompositeOperation = "source-over"; out.drawImage(rock.canvas, 0, 0);
+      const rock = layer(); blit(rock, rockTex.canvas);
+      rock.globalCompositeOperation = "destination-in"; blit(rock, mask(0, is));
+      out.globalCompositeOperation = "source-over"; blit(out, rock.canvas);
       return out.canvas;
     };
-    ctx.drawImage(stone(solid), 0, 0);
+    blit(ctx, stone(solid));
     // secret walls: the same cave with the secret tiles drawn as rock, cut out around each secret, laid over the
     // open air the cave shows there (Play fades it out once a ping finds it)
     if (L.secrets.length) {
-      const full = layer(); full.drawImage(bgCopy.canvas, 0, 0); full.drawImage(stone((c, r) => solid(c, r) || fake.has(r * L.w + c)), 0, 0);
+      const full = layer(); blit(full, bgCopy.canvas); blit(full, stone((c, r) => solid(c, r) || fake.has(r * L.w + c)));
       L.secrets.forEach((sec, k) => {
         const cs = sec.cells.map((i) => [i % L.w, Math.floor(i / L.w)]);
         const ox = Math.min(...cs.map(([c]) => c)) * T - T, oy = Math.min(...cs.map(([, r]) => r)) * T - T;
         const pw = (Math.max(...cs.map(([c]) => c)) + 2) * T - ox, ph = (Math.max(...cs.map(([, r]) => r)) + 2) * T - oy;
         const out = canvas(scene, `${key}_s${k}`, pw, ph), set = new Set(sec.cells);
-        out.ctx.drawImage(mask(14, (c, r) => set.has(r * L.w + c), pw, ph, ox, oy), 0, 0);
+        blit(out.ctx, mask(14, (c, r) => set.has(r * L.w + c), pw, ph, ox, oy));
         out.ctx.globalCompositeOperation = "source-in";
-        out.ctx.drawImage(full.canvas, -ox, -oy);
+        blit(out.ctx, full.canvas, -ox, -oy);
         out.tex.customData = { ox, oy };
         out.tex.refresh();
       });
@@ -131,7 +140,7 @@
       crop.getContext("2d").drawImage(soil, -soil.width * 0.15, -soil.height * 0.15);
       const d = piece(`${key}_dirt`, (c, r) => dset.has(r * L.w + c), L.dirt, { im: crop, w: 3 * T }, seed * 71);
       const { ox, oy } = d.tex.customData;
-      for (const i of L.dirt) d.tex.add(`d${i}`, 0, (i % L.w) * T - ox - 20, Math.floor(i / L.w) * T - oy - 20, T + 40, T + 40);
+      for (const i of L.dirt) d.tex.add(`d${i}`, 0, Math.round(((i % L.w) * T - ox - 20) * RES), Math.round((Math.floor(i / L.w) * T - oy - 20) * RES), Math.round((T + 40) * RES), Math.round((T + 40) * RES));
       d.tex.refresh();
     }
 
@@ -169,8 +178,16 @@
       }
     }
     ctx.filter = "none";
-    tex.refresh();
-    return tex;
+    // cut into GPU-friendly chunks
+    const chunks = [], C = 2048;
+    for (let y = 0; y < main.height; y += C) for (let x = 0; x < main.width; x += C) {
+      const k = `${key}_c${chunks.length}`, w = Math.min(C, main.width - x), h = Math.min(C, main.height - y);
+      const o = texCanvas(scene, k, w, h);
+      o.ctx.drawImage(main, x, y, w, h, 0, 0, w, h);
+      o.tex.refresh();
+      chunks.push({ key: k, x: x / RES, y: y / RES });
+    }
+    return { res: RES, chunks };
   };
 })(window);
 

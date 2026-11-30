@@ -82,22 +82,26 @@
       this.bg.setScale(s);
       const dh = ih * s, top = Math.min(0, Math.max(H - dh, H / 2 - ((a.keep[0] + a.keep[1]) / 2) * dh));
       this.bg.setPosition(W / 2, top);
-      // title, subtitle and Play stack in the band between the rings and the friends
-      const b0 = top + a.band[0] * dh, b1 = top + a.band[1] * dh, band = b1 - b0;
-      const k = Math.min(u, (W - 64) / this.title.width, band / 290);
+      // title, subtitle and Play stack (G.xs, then G.m apart), centred in the band between the rings and the friends;
+      // Story and Settings sit G.s from the top and side edges
+      const G = SB.GAP, b0 = top + a.band[0] * dh, b1 = top + a.band[1] * dh, band = b1 - b0;
+      const k = Math.min(u, (W - 2 * G.l) / this.title.width, band / 290);
       const showSub = band > 200 && W > 340;
       this.title.setScale(Math.max(0.42, k));
-      this.sub.setVisible(showSub).setScale(Math.max(0.6, k)).setWordWrapWidth((W - 40) / Math.max(0.6, k));
+      this.sub.setVisible(showSub).setScale(Math.max(0.6, k)).setWordWrapWidth((W - 2 * G.l) / Math.max(0.6, k));
       this.play.setScale(Math.max(0.9, Math.min(u, k * 1.1)));
-      const hT = this.title.height * this.title.scale, hS = showSub ? this.sub.displayHeight + 8 : 0, hP = this.play.height * this.play.scale;
-      let y = b0 + Math.max(0, (band - hT - hS - hP - 24) / 2);
-      this.title.setPosition(W / 2, y + hT / 2); y += hT + 4;
-      this.sub.setPosition(W / 2, y + hS / 2); y += hS + 20;
-      this.play.setPosition(W / 2, y + hP / 2);
-      this.story.setScale(u).setPosition(16 + this.story.width * u / 2, 16 + this.story.height * u / 2);
-      this.gear.setScale(u).setPosition(W - 16 - this.gear.width * u / 2, 16 + this.gear.height * u / 2);
+      const stack = showSub ? [this.title, this.sub, this.play] : [this.title, this.play];
+      SB.stack(stack, W / 2, 0, showSub ? [G.xs, G.m] : [G.m]);
+      SB.centerOn(stack, W / 2, (b0 + b1) / 2);
+      this.story.setScale(u);
+      this.gear.setScale(u);
+      const sb = SB.box(this.story), gb = SB.box(this.gear);
+      this.story.setPosition(G.s + sb.width / 2, G.s + sb.height / 2);
+      this.gear.setPosition(W - G.s - gb.width / 2, G.s + gb.height / 2);
     }
   }
+
+  Title.prototype.spacing = function () { return [{ name: "corners", kind: "edges", parts: [[this.story, "l"], [this.story, "t"], [this.gear, "r"], [this.gear, "t"]] }]; };
 
   class Select extends Phaser.Scene {
     constructor() { super("Select"); }
@@ -157,28 +161,45 @@
       const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H);
       this.cameras.main.setSize(W, H);
       this.bg.setScale(Math.max(W / this.bg.width, H / this.bg.height)).setPosition(W / 2, H / 2);
-      // header: Back on the left, gems on the right, title in the middle (own line when narrow)
-      this.back.setScale(u).setPosition(16 + this.back.width * u / 2, 16 + this.back.height * u / 2);
-      this.gems.setScale(u).setPosition(W - 16 - 60 * u, this.back.y);
-      const hs = Math.min(u, (W - 40) / this.head.width);
-      const headOwnLine = this.head.width * hs > W - 2 * (this.back.width * u + 40);
-      this.head.setScale(hs).setPosition(W / 2, headOwnLine ? this.back.y + 56 * u : this.back.y);
-      const top = this.head.y + this.head.displayHeight / 2 + 8;
-      // areas as blocks (label above a row of 5 caves); 1 column, or 2 when the screen is wide and short
-      const cols = W / H > 1.5 && H < 700 ? 2 : 1, perCol = 4 / cols;
-      const colW = W / cols;
-      const cell = Math.max(64, Math.min(130, (colW - 32) / 5.3, (H - top - 16) / perCol / 1.5));
-      const s = cell / 104, labelH = 36 * s + 4, blockH = labelH + cell * 1.08;
-      const y0 = top + Math.max(0, (H - top - blockH * perCol) / 2);
+      // header G.s from the edges: Back left, gems right, title centred (on its own line, G.xs lower, if it
+      // does not fit between them). Below it the caves: one block per area (icon + name, G.xs, a row of 5 caves
+      // G.xs apart), blocks G.m apart, in 1 column or 2 (G.l apart) on wide short screens, centred in the space left.
+      const G = SB.GAP;
+      this.back.setScale(u);
+      const bb = SB.box(this.back);
+      this.back.setPosition(G.s + bb.width / 2, G.s + bb.height / 2);
+      this.gems.setScale(u).setPosition(0, 0);
+      const gb = this.gems.getBounds();
+      this.gems.setPosition(W - G.s - gb.right, this.back.y - gb.centerY);
+      const hs = Math.min(u, (W - 2 * G.l) / this.head.width);
+      this.head.setScale(hs);
+      const room = W - 2 * (G.s + Math.max(bb.width, gb.width) + G.s);
+      const own = this.head.displayWidth > room;
+      this.head.setPosition(W / 2, own ? G.s + bb.height + G.xs + this.head.displayHeight / 2 : this.back.y);
+      const top = Math.max(G.s + bb.height, this.head.y + this.head.displayHeight / 2) + G.m, bottom = H - G.m;
+      const cols = W / H > 1.5 && H < 700 ? 2 : 1, per = 4 / cols;
+      const ls = Math.max(0.75, Math.min(u, 1)), labelH = this.rows[0].label.height * ls;
+      const byW = ((W - 2 * G.s - (cols - 1) * G.l) / cols - 4 * G.xs) / 5;
+      const byH = ((bottom - top) - per * (labelH + G.xs) - (per - 1) * G.m) / per;
+      const cell = Math.max(48, Math.min(120, byW, byH)), blockW = 5 * cell + 4 * G.xs, blockH = labelH + G.xs + cell;
+      const totW = cols * blockW + (cols - 1) * G.l, totH = per * blockH + (per - 1) * G.m;
+      const x0 = (W - totW) / 2, y0 = top + Math.max(0, (bottom - top - totH) / 2);
       this.rows.forEach((r, a) => {
-        const cx = (a % cols) * colW + colW / 2, by = y0 + Math.floor(a / cols) * blockH;
-        const x0 = cx - cell * 2;
-        r.icon.setPosition(x0 - cell * 0.35, by + labelH / 2).setScale((32 * Math.max(s, 0.7)) / r.icon.height);
-        r.label.setPosition(x0 - cell * 0.1, by + labelH / 2).setScale(Math.max(0.75, s));
-        r.cells.forEach((c, i) => c.setPosition(x0 + i * cell * 1.0, by + labelH + cell / 2).setScale(s * 0.95));
+        const bx = x0 + (a % cols) * (blockW + G.l), by = y0 + Math.floor(a / cols) * (blockH + G.m);
+        r.icon.setScale(labelH / r.icon.height).setPosition(bx + r.icon.displayWidth / 2, by + labelH / 2);
+        r.label.setScale(ls).setPosition(bx + r.icon.displayWidth + G.xs, by + labelH / 2);
+        r.cells.forEach((c, i) => c.setScale(cell / 92).setPosition(bx + cell / 2 + i * (cell + G.xs), by + labelH + G.xs + cell / 2));
       });
+      this.area = new Phaser.Geom.Rectangle(0, top, W, bottom - top);
     }
   }
+
+  Select.prototype.spacing = function () {
+    return [
+      { name: "header", kind: "edges", parts: [[this.back, "l"], [this.back, "t"], [this.gems, "r"]] },
+      { name: "caves", kind: "area", box: this.area, items: this.rows.flatMap((r) => [r.icon, r.label, ...r.cells]) },
+    ];
+  };
 
   // a card with rows; used by Settings and Pause. Content scrolls when it does not fit (drag or wheel).
   class Card extends Phaser.Scene {
@@ -197,14 +218,21 @@
     // keys pressed while the card was opening (the Esc that opened it) do not close it again
     key(name, fn) { this.input.keyboard.on(`keydown-${name}`, () => this.time.now - this.born > 250 && fn()); }
     scrollBy(dy) { this.cameras.main.scrollY = Math.max(0, Math.min(this.scrollMax, this.cameras.main.scrollY + dy)); }
-    // fits the card around content of height h (top at y0) and sets the scroll range
-    fitCard(W, H, cw, y0, h) {
+    // centres the content on the screen and wraps the card around it (G.m padding on all sides); when it is taller
+    // than the screen it starts G.s + G.m from the top and the card scrolls
+    wrapCard(items) {
+      const W = this.scale.width, H = this.scale.height, G = SB.GAP;
+      this.cameras.main.setSize(W, H);
       this.dim.setSize(W, H);
-      this.card.fit(cw, h);
-      this.card.setPosition(W / 2, y0 + h / 2);
-      this.scrollMax = Math.max(0, y0 + h + 4 - H);
+      SB.centerOn(items, W / 2, H / 2);
+      const b = SB.bbox(items);
+      if (b.height + 2 * G.m > H - 2 * G.s) items.forEach((o) => o.setY(o.y + G.s + G.m - b.y));
+      this.cardCheck = SB.wrap(this.scene.key, this.card, items);
+      const cb = this.card.getBounds();
+      this.scrollMax = Math.max(0, cb.bottom + G.s - H);
       this.cameras.main.scrollY = Math.min(this.cameras.main.scrollY, this.scrollMax);
     }
+    spacing() { return this.cardCheck ? [this.cardCheck] : []; }
   }
 
   // Settings: music and sound volume, controls, reduce motion, text size, full screen, reset progress.
@@ -266,51 +294,53 @@
       this.scene.resume(this.from);
     }
 
-    // lays out at scale u; when the card is taller than the screen it lays out again a little smaller (never
-    // below 0.9, the finger-size limit) and only then lets the card scroll
-    layout(uu) {
-      const W = this.scale.width, H = this.scale.height, u = uu ?? SB.uiScale(W, H);
-      this.cameras.main.setSize(W, H);
-      // wide: label column + controls; narrow: label above its controls (buttons wrap into lines);
-      // short and wide (phone landscape): two columns side by side
+    // Rows of label + controls. Wide cards: labels in a column on the left, controls G.s to their right;
+    // narrow cards: label above its controls (G.xs). Controls wrap into lines G.xs apart; rows are G.s apart, the
+    // heading G.m above them. Short wide screens (phone landscape) get two columns G.l apart.
+    layout() {
+      const W = this.scale.width, H = this.scale.height, G = SB.GAP;
+      const u = Math.max(0.9, Math.min(SB.uiScale(W, H), (H - 2 * G.s - 2 * G.m) / 560));
       const twoCol = H < 560 && W > 700;
-      const cw = Math.min(W - 12, (twoCol ? 900 : 760) * u), y0 = Math.max(8, Math.min(40, H * 0.04));
-      this.head.setScale(u).setPosition(W / 2, y0 + 44 * u);
-      const top = y0 + 80 * u;
-      const col = (rows, cx, width, wide, y) => {
-        const inner = width - 56 * u, labelW = wide ? Math.min(170 * u, width * 0.3) : 0, ctlW = inner - labelW, left = cx - inner / 2;
+      const colW = twoCol ? Math.min(440 * u, (W - 2 * G.s - 2 * G.m - G.l) / 2) : Math.min(W - 2 * G.s - 2 * G.m, 600 * u);
+      const items = [this.head.setScale(u)];
+      const col = (rows, x0, y, wide) => {
+        const labelW = wide ? Math.max(...rows.filter((r) => r.t).map((r) => r.t.setScale(u).displayWidth)) : 0;
         for (const r of rows) {
           if (r.btns) {
-            // a row of buttons side by side when they fit, else one under the other
-            const ws = r.btns.map((b) => b.width * u), side = ws.reduce((a, b) => a + b + 12, -12) <= inner;
-            let x = cx - (side ? ws.reduce((a, b) => a + b + 12, -12) : 0) / 2;
-            r.btns.forEach((b, i) => { b.setScale(u).setPosition(side ? x + ws[i] / 2 : cx, y + 32 * u); if (side) x += ws[i] + 12; else y += 64 * u; });
-            if (side) y += 68 * u;
+            r.btns.forEach((b) => b.setScale(u));
+            const tw = r.btns.reduce((a, b) => a + SB.box(b).width, 0) + G.s * (r.btns.length - 1);
+            if (tw <= colW) { SB.row(r.btns, x0 + colW / 2, y + SB.box(r.btns[0]).height / 2); y += SB.box(r.btns[0]).height + G.s; }
+            else y = SB.stack(r.btns, x0 + colW / 2, y, G.s);
+            items.push(...r.btns);
             continue;
           }
-          r.t.setScale(u).setOrigin(wide ? 0 : 0.5, 0.5);
-          if (!wide) { r.t.setPosition(cx, y + 14 * u); y += 32 * u; }
-          const items = r.ctl.map((c) => ({ c, w: (c.width || 280) * u + 10 * u, h: (c.height || 48) * u }));
+          r.t.setScale(u).setOrigin(0.5, 0.5);
+          r.ctl.forEach((c) => c.setScale(u));
+          const ctlW = wide ? colW - labelW - G.s : colW, cx = wide ? x0 + labelW + G.s + ctlW / 2 : x0 + colW / 2;
           const lines = [[]]; let lw = 0;
-          for (const it of items) { if (lw + it.w > ctlW && lines.at(-1).length) { lines.push([]); lw = 0; } lines.at(-1).push(it); lw += it.w; }
-          const lh = Math.max(...items.map((i) => i.h)) + 10 * u, x0 = wide ? left + labelW : left;
-          if (wide) r.t.setPosition(left, y + lh / 2);
-          lines.forEach((ln) => {
-            let x = x0 + (ctlW - ln.reduce((a, i) => a + i.w, 0)) / 2;
-            ln.forEach((i) => { i.c.setScale(u).setPosition(x + i.w / 2, y + lh / 2); x += i.w; });
-            y += lh;
-          });
-          if (r.help) { this.help.setScale(u).setWordWrapWidth(inner / u).setPosition(cx, y + 14 * u); y += this.help.displayHeight + 12 * u; }
-          y += (wide ? 6 : 1) * u;
+          for (const c of r.ctl) { const w = SB.box(c).width; if (lw + w > ctlW && lines.at(-1).length) { lines.push([]); lw = 0; } lines.at(-1).push(c); lw += w + G.xs; }
+          const lh = Math.max(...r.ctl.map((c) => SB.box(c).height)), linesH = lines.length * lh + (lines.length - 1) * G.xs;
+          let ly;
+          if (wide) { const bh = Math.max(r.t.displayHeight, linesH); r.t.setPosition(x0 + labelW / 2, y + bh / 2); ly = y + (bh - linesH) / 2; y += bh; }
+          else { r.t.setPosition(cx, y + r.t.displayHeight / 2); ly = y + r.t.displayHeight + G.xs; y = ly + linesH; }
+          lines.forEach((ln, i) => SB.row(ln, cx, ly + i * (lh + G.xs) + lh / 2, G.xs));
+          items.push(r.t, ...r.ctl);
+          if (r.help) { this.help.setScale(u).setWordWrapWidth(colW / u); this.help.setPosition(x0 + colW / 2, y + G.xs + this.help.displayHeight / 2); y += G.xs + this.help.displayHeight; items.push(this.help); }
+          y += G.s;
         }
-        return y;
+        return y - G.s;
       };
-      const R = this.rowsDef, ex = { btns: this.extra }, done = { btns: [this.close] }, both = { btns: [...this.extra, this.close] };
-      let end;
-      if (twoCol) end = Math.max(col([R[0], R[1], R[3], R[4]], W / 2 - cw / 4, cw / 2, true, top), col([R[2], ex, done], W / 2 + cw / 4, cw / 2, false, top));
-      else end = col([...R, cw > 640 ? ex : both, ...(cw > 640 ? [done] : [])], W / 2, cw, cw > 640, top);
-      if (uu === undefined && end + 12 * u > H - 8 && u > 0.9) return this.layout(Math.max(0.9, u * (H - 8 - y0) / (end + 12 * u - y0)));
-      this.fitCard(W, H, cw, y0, end - y0 + 12 * u);
+      const R = this.rowsDef, top = this.head.displayHeight + G.m;
+      this.head.setPosition(0, this.head.displayHeight / 2);
+      if (twoCol) {
+        col([R[0], R[1], R[3], R[4]], 0, top, true);
+        col([R[2], { btns: this.extra }, { btns: [this.close] }], colW + G.l, top, false);
+        this.head.setX(colW + G.l / 2);
+      } else {
+        col([...R, { btns: [...this.extra, this.close] }], 0, top, colW > 520);
+        this.head.setX(colW / 2);
+      }
+      this.wrapCard(items);
     }
   }
 
@@ -345,15 +375,14 @@
       this.scene.launch("Confirm", { from: "Pause", text: "Leave this level?\nFriends you found will run back.", yes: "Leave", no: "Stay", onYes: () => { this.scene.stop("Play"); this.scene.start("Select"); } });
     }
 
+    // heading, G.m, four buttons G.s apart, G.m, the key hint (not on touch screens)
     layout() {
-      const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H);
-      this.cameras.main.setSize(W, H);
-      const bh = 70 * u, h = 100 * u + this.btns.length * bh + (SB.touch() ? 20 : 60) * u;
-      const y0 = Math.max(8, (H - h) / 2);
-      this.head.setScale(u).setPosition(W / 2, y0 + 50 * u);
-      this.btns.forEach((b, i) => b.setScale(u).setPosition(W / 2, y0 + 110 * u + i * bh + bh / 2 - 10 * u));
-      this.hint.setVisible(!SB.touch()).setScale(u).setPosition(W / 2, y0 + h - 34 * u);
-      this.fitCard(W, H, Math.min(W - 12, 420 * u), y0, h);
+      const u = SB.uiScale(this.scale.width, this.scale.height), G = SB.GAP;
+      this.hint.setVisible(!SB.touch());
+      const items = [this.head, ...this.btns, this.hint].filter((o) => o.visible);
+      items.forEach((o) => o.setScale(u));
+      SB.stack(items, 0, 0, items.map((o, i) => (i === 0 || i === this.btns.length ? G.m : G.s)));
+      this.wrapCard(items);
     }
   }
 
@@ -371,16 +400,15 @@
       this.layout();
     }
     cancel() { this.scene.stop(); this.scene.resume(this.d.from); }
+    // the question, G.m, then Stay / Leave side by side (G.s apart), or one under the other on narrow screens
     layout() {
-      const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H), cw = Math.min(W - 12, 520 * u);
-      this.cameras.main.setSize(W, H);
-      this.q.setScale(u).setWordWrapWidth((cw - 40) / u);
-      const h = this.q.displayHeight + 140 * u, y0 = (H - h) / 2;
-      this.q.setPosition(W / 2, y0 + 24 * u + this.q.displayHeight / 2);
-      const by = y0 + h - 56 * u, gap = Math.min(180 * u, cw / 2 - 10);
-      this.yes.setScale(u).setPosition(W / 2 + gap / 2 + 4, by);
-      this.no.setScale(u).setPosition(W / 2 - gap / 2 - 4, by);
-      this.fitCard(W, H, cw, y0, h);
+      const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H), G = SB.GAP;
+      this.q.setScale(u).setWordWrapWidth((Math.min(W, 560) - 2 * G.s - 2 * G.m) / u);
+      [this.no, this.yes].forEach((b) => b.setScale(u));
+      const y = SB.stack([this.q], 0, 0, G.m), bw = SB.box(this.no).width + SB.box(this.yes).width + G.s;
+      if (bw <= W - 2 * G.s - 2 * G.m) SB.row([this.no, this.yes], 0, y + SB.box(this.no).height / 2);
+      else SB.stack([this.no, this.yes], 0, y, G.s);
+      this.wrapCard([this.q, this.no, this.yes]);
     }
   }
 
@@ -420,7 +448,7 @@
       this.shownAt = this.time.now;
       this.layout();
       // a slow push-in on every panel (not with reduce motion)
-      if (!SB.calm()) this.tweens.add({ targets: this.img, scale: this.img.scale * 1.05, duration: 6000, ease: "Sine.easeOut" });
+      if (!SB.calm() && this.scale.height <= this.scale.width * 1.3) this.tweens.add({ targets: this.img, scale: this.img.scale * 1.05, duration: 6000, ease: "Sine.easeOut" });
     }
 
     advance() {
@@ -440,23 +468,36 @@
     layout() {
       const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H);
       this.cameras.main.setSize(W, H);
-      // contain-fit with room for the bottom bar
-      // the panel fills the width (16 px margin) or the height above the bottom bar, whichever is smaller, and sits
-      // in the middle of the screen; on tall phones the hint goes just under the panel
-      const bar = 70 * u, s = Math.min((W - 32) / this.img.width, (H - 2 * bar - 16) / this.img.height);
+      // bottom bar: Skip G.s from the right and bottom edges, the page dots centred on the same line, the hint
+      // G.s from the left (on tall phones the hint sits G.s under the panel instead). The panel is as big as fits
+      // with G.s around it and centred in the space above the bar.
+      const G = SB.GAP;
+      this.skip.setScale(u);
+      const kb = SB.box(this.skip), bar = kb.height + 2 * G.s, y = H - G.s - kb.height / 2;
+      this.skip.setPosition(W - G.s - kb.width / 2, y);
       const tall = H > W * 1.3;
-      this.img.setScale(s).setPosition(W / 2, tall ? H / 2 : (H - bar) / 2);
-      const y = H - bar / 2, n = this.keys.length, g = this.dots.clear();
+      this.hint.setScale(u).setVisible(tall || W > 520);
+      const hintH = tall ? this.hint.displayHeight + G.s : 0;
+      const s = Math.min((W - 2 * G.s) / this.img.width, (H - bar - 2 * G.s - hintH) / this.img.height);
+      this.img.setScale(s);
+      if (tall) { SB.stack([this.img, this.hint], W / 2, 0, G.s); SB.centerOn([this.img, this.hint], W / 2, (H - bar) / 2); }
+      else { this.img.setPosition(W / 2, (H - bar) / 2); this.hint.setPosition(G.s + this.hint.displayWidth / 2, y); }
+      this.area = new Phaser.Geom.Rectangle(0, 0, W, H - bar);
+      const n = this.keys.length, g = this.dots.clear();
       // page dots: plain circles (stars mean score in this game)
       for (let i = 0; i < n; i++) {
-        const x = W / 2 + (i - (n - 1) / 2) * 26 * u;
+        const x = W / 2 + (i - (n - 1) / 2) * (16 * u + G.xs);
         g.fillStyle(i <= this.k ? 0xf6c445 : 0x5d566e, 1).fillCircle(x, y, 8 * u).lineStyle(2, 0x1d1622, 1).strokeCircle(x, y, 8 * u);
       }
-      this.skip.setScale(u).setPosition(W - 12 - this.skip.width * u / 2, y);
-      if (tall) this.hint.setScale(u).setVisible(true).setPosition(W / 2, this.img.y + this.img.height * s / 2 + 30 * u);
-      else this.hint.setScale(u).setVisible(W > 520).setPosition(12 + this.hint.width * u / 2, y);
     }
   }
+
+  Story.prototype.spacing = function () {
+    return [
+      { name: "skip", kind: "edges", parts: [[this.skip, "r"], [this.skip, "b"]] },
+      { name: "panel", kind: "area", box: this.area, items: this.hint.visible && this.scale.height > this.scale.width * 1.3 ? [this.img, this.hint] : [this.img] },
+    ];
+  };
 
   SB.Title = Title;
   SB.Select = Select;

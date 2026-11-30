@@ -53,11 +53,13 @@
 
     get showButtons() { return this.scheme === "keys" && SB.touch(); }
 
-    // on-screen buttons for the keys scheme on phones: left/right bottom-left, flap/ping bottom-right
+    // on-screen buttons for the keys scheme on phones, G.s (16 px) from the edges and from each other:
+    // left/right bottom-left, flap bottom-right with the ping bell above it
     layout(W, H) {
-      const r = Math.max(34, Math.min(56, Math.min(W, H) * 0.09)), m = r * 1.35;
+      const r = Math.max(34, Math.min(56, Math.min(W, H) * 0.09)), g = 16, y = H - g - r;
       this.btnR = r;
-      this.btnPos = { left: [m, H - m], right: [m * 2.75, H - m], up: [W - m * 2.5, H - m], ping: [W - m, H - m * 1.9] };
+      this.btnPos = { left: [g + r, y], right: [g + 3 * r + g, y], up: [W - g - r, y], ping: [W - g - r, y - 2 * r - g] };
+      this.padBottom = 2 * r + 2 * g; // the camera keeps this strip under the cave free for the thumbs
     }
 
     buttonAt(p) {

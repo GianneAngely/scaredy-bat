@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Pack the cut-out Flow art in assets/art/<key>.png|jpg into assets/art.js (data URIs, WebP).
 
-Sprites are resized to 3x their in-game size (SB.ART in src/render/sprites.js; Pip poses share pip_mid's scale),
-which is sharp on a 2x phone screen at the game's zoom. Backgrounds, textures, title and story panels are capped
-at 1600 px. Run: python3 tools/pack-art.py
+Sprites are resized to 4x their in-game size (SB.ART in src/render/sprites.js; Pip poses share pip_mid's scale),
+never upscaled, which stays sharp on 3x phone screens and on HUD icons drawn bigger than their world size.
+The title art keeps its full Flow resolution (it covers a 2560 px wide 2x desktop); other backgrounds,
+textures and story panels are capped at 1600 px. Run: python3 tools/pack-art.py
 """
 import base64, io, json, pathlib, re, subprocess, tempfile
 from PIL import Image
@@ -12,7 +13,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "assets" / "art"
 js = (ROOT / "src" / "render" / "sprites.js").read_text()
 sizes = {m[0]: {k: int(v) for k, v in re.findall(r"(w|h): (\d+)", m[1])} for m in re.findall(r"(\w+): \{([^}]*)\}", js)}
-K = 3
+K = 4
 files = {p.stem: p for p in sorted(SRC.glob("*.*")) if p.suffix in (".png", ".jpg", ".webp")}
 out, total = {}, 0
 pip_ref = Image.open(files["pip_mid"]).width if "pip_mid" in files else None
@@ -28,12 +29,12 @@ for key, p in files.items():
     elif "w" in s:
         scale = s["w"] * K / im.width
     else:
-        scale = min(1, 1600 / max(im.size))
+        scale = 1 if key.startswith("title") else min(1, 1600 / max(im.size))
     scale = min(scale, 1.0)
     if scale < 1:
         im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)
     buf = io.BytesIO()
-    im.save(buf, "WEBP", quality=88 if alpha else 84, method=6)
+    im.save(buf, "WEBP", quality=88 if alpha else 90 if key.startswith("title") else 84, method=6)
     b = buf.getvalue()
     total += len(b)
     out[key] = "data:image/webp;base64," + base64.b64encode(b).decode()

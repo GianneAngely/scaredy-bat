@@ -69,6 +69,9 @@ A friend that cannot pass waits with a "?" until Pip brings the line back.
 
 The game picks a default per device and offers the option in settings.
 
+Layout rule: one spacing scale (8 / 16 / 24 / 32 px). Panels wrap their content with 24 px on all four sides and
+sit centred; screen-edge items keep 16 px from every edge; tools/ui-audit.mjs checks it (4 px tolerance).
+
 Settings (all saved): music volume, sound volume, controls, motion (full / reduced), text size (normal / large),
 full screen, reset progress (asks first). Pause (Esc / P / the II button): resume, restart, settings, leave level
 (asks first).

@@ -1,6 +1,9 @@
 // UI audit in headless Chrome (muted): every screen at desktop, phone and tablet sizes (touch on phone/tablet).
 // For each screen it saves a screenshot and checks: no page errors, every tappable thing at least 44x44 CSS px,
-// no UI text smaller than 18 CSS px, and no two HUD/menu items overlapping.
+// no UI text smaller than 18 CSS px, no two HUD/menu items overlapping, and balanced spacing: every scene lists its
+// panels and edge groups in scene.spacing(); a panel's content must sit in the panel's inner box (panel minus its
+// padding) with |top - bottom| <= 4 px and |left - right| <= 4 px (unless the check says header: true), an area's
+// content likewise inside its area, and items pinned to screen edges must have the same margin on every side named.
 // node tools/ui-audit.mjs <outdir>
 import { spawn } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -8,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const out = process.argv[2] || "report/final-1130/ui";
+const onlyScr = process.argv[3] ? process.argv[3].split(",") : null, onlySz = process.argv[4] ? process.argv[4].split(",") : null;
 mkdirSync(out, { recursive: true });
 const SIZES = { desk: [1280, 720, false], phone: [390, 844, true], small: [360, 640, true], phoneL: [844, 390, true], tabP: [768, 1024, true], tabL: [1024, 768, true] };
 const STARS = `localStorage.setItem('scaredybat.v1','{"stars":{"0":3,"1":2,"2":3,"3":1},"gems":{"0":3,"1":2,"2":3,"3":1},"seen":{"intro":1}}');`;
@@ -20,11 +24,26 @@ const SCREENS = {
   hud: ["go&level=19", "await sleep(1500);"],
   pause: ["go&level=19", "await sleep(800); SB.play.pauseGame(); await sleep(500);"],
   confirm: ["go&level=19", "await sleep(800); SB.play.pauseGame(); await sleep(400); SB.game.scene.getScene('Pause').leave(); await sleep(500);"],
+  touch: ["go&level=4", "localStorage.setItem('scaredybat.scheme','keys'); SB.play.restart(); await sleep(1500);"],
   clear: ["go&level=0", "const w=SB.play.w; w.gems.forEach(g=>{g.seen=g.got=true}); w.friends.forEach(f=>{f.found=true;f.state='home'}); w.step(1/60,{}); await sleep(2600);"],
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MEASURE = `(() => {
-  const res = { small: [], tiny: [], overlap: [] }, boxes = [];
+  const res = { small: [], tiny: [], overlap: [], spacing: [], gaps: [] }, boxes = [];
+  for (const sc of SB.game.scene.getScenes(true)) for (const c of sc.spacing?.() || []) {
+    const W = sc.scale.width, H = sc.scale.height, r = (v) => Math.round(v);
+    if (c.kind === 'edges') {
+      const m = c.parts.map(([o, side]) => { const b = SB.box(o); return side === 'l' ? b.x : side === 'r' ? W - b.right : side === 't' ? b.y : H - b.bottom; });
+      res.gaps.push(sc.scene.key + ':' + c.name + ' edges ' + m.map(r).join('/'));
+      if (Math.max(...m) - Math.min(...m) > 4) res.spacing.push(sc.scene.key + ':' + c.name + ' edge margins ' + m.map(r).join('/'));
+      continue;
+    }
+    let box = c.box;
+    if (c.kind === 'panel') { const cb = c.card.getBounds(); box = new Phaser.Geom.Rectangle(cb.x + c.pad, cb.y + c.pad, cb.width - 2 * c.pad, cb.height - 2 * c.pad); }
+    const b = SB.bbox(c.items), l = b.x - box.x, rr = box.right - b.right, t = b.y - box.y, bo = box.bottom - b.bottom;
+    res.gaps.push(sc.scene.key + ':' + c.name + ' l/r/t/b ' + [l, rr, t, bo].map(r).join('/'));
+    if (Math.abs(l - rr) > 4 || (!c.header && Math.abs(t - bo) > 4) || Math.min(l, rr, t, bo) < -1) res.spacing.push(sc.scene.key + ':' + c.name + ' l/r/t/b ' + [l, rr, t, bo].map(r).join('/'));
+  }
   for (const sc of SB.game.scene.getScenes(true)) {
     const play = sc.scene.key === 'Play', walk = (list, parentVisible = true) => {
       for (const o of list) {
@@ -54,6 +73,7 @@ const MEASURE = `(() => {
 })()`;
 
 let bad = 0;
+const gapLog = [];
 const port = 9300 + Math.floor(Math.random() * 500);
 const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--mute-audio", "--hide-scrollbars", "--allow-file-access-from-files", `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "ua-"))}`, "about:blank"], { stdio: "ignore" });
 try {
@@ -70,26 +90,36 @@ try {
     if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errors.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
-  const ev = async (expr) => (await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true })).result.result?.value;
+  // a busy machine can drop an evaluate during navigation: try again once
+  const ev = async (expr) => {
+    for (let k = 0; k < 2; k++) { const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true }); if (r.result?.result) return r.result.result.value; await sleep(1500); }
+    return undefined;
+  };
   await send("Emulation.setFocusEmulationEnabled", { enabled: true }); // headless: never "hidden" (that pauses the game)
   await send("Runtime.enable");
   for (const [sname, [w, h, touch]] of Object.entries(SIZES)) {
+    if (onlySz && !onlySz.includes(sname)) continue;
     await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: touch });
     await send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 0 });
     await send("Emulation.setEmitTouchEventsForMouse", { enabled: touch });
     for (const [scr, [q, js]] of Object.entries(SCREENS)) {
+      if (onlyScr && !onlyScr.includes(scr)) continue;
       errors = [];
       await send("Page.navigate", { url: `file://${resolve(import.meta.dirname, "../index.html")}?mute${q ? "&" + q : ""}` });
       await sleep(2600);
       if (js) await ev(`(async()=>{const sleep=(ms)=>new Promise(r=>setTimeout(r,ms)); ${js} return 1})()`);
-      const r = JSON.parse(await ev(MEASURE));
+      const raw = await ev(MEASURE);
+      if (raw === undefined) { bad++; console.log("FAIL", `${scr}-${sname}`, "page did not answer"); continue; }
+      const r = JSON.parse(raw);
       const shot = await send("Page.captureScreenshot", { format: "png" });
       writeFileSync(join(out, `${scr}-${sname}.png`), Buffer.from(shot.result.data, "base64"));
-      const issues = [...errors.map((e) => "ERROR " + e), ...r.small.map((s) => "SMALL " + s), ...r.tiny.map((s) => "TINY " + s), ...r.overlap.map((s) => "OVERLAP " + s)];
+      const issues = [...errors.map((e) => "ERROR " + e), ...r.small.map((s) => "SMALL " + s), ...r.tiny.map((s) => "TINY " + s), ...r.overlap.map((s) => "OVERLAP " + s), ...r.spacing.map((s) => "SPACING " + s)];
+      gapLog.push(`${scr}-${sname}: ${r.gaps.join(" | ")}`);
       if (issues.length) bad++;
       console.log(issues.length ? "FAIL" : "ok  ", `${scr}-${sname}`, issues.join(" | "));
     }
   }
   ws.close();
+  writeFileSync(join(out, "spacing-measurements.txt"), gapLog.join("\n") + "\n");
 } finally { chrome.kill(); }
 process.exit(bad ? 1 : 0);

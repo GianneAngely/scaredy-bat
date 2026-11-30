@@ -24,15 +24,14 @@
       const w = this.w = new SB.World(def), L = w.L, T = SB.C.T;
       SB.play = this;
       Object.assign(this, { acc: 0, flapT: 0, happyT: 0, scaredT: 0, pingT: 0, hudObjs: [], overlay: null, dark: null, sq: { x: 1, y: 1 } });
-      SB.drawCave(this, "cave", L, this.levelIdx + 1, def.area);
-
-      this.add.image(0, 0, "cave").setOrigin(0).setDepth(0);
+      const cave = SB.drawCave(this, "cave", L, this.levelIdx + 1, def.area), k = 1 / cave.res;
+      for (const c of cave.chunks) this.add.image(c.x, c.y, c.key).setOrigin(0).setScale(k).setDepth(0);
       // secret walls look like rock until a ping finds them
-      this.secretS = w.secrets.map((s, k) => { const d = this.textures.get(`cave_s${k}`).customData; return this.add.image(d.ox, d.oy, `cave_s${k}`).setOrigin(0).setDepth(1); });
+      this.secretS = w.secrets.map((s, i) => { const d = this.textures.get(`cave_s${i}`).customData; return this.add.image(d.ox, d.oy, `cave_s${i}`).setOrigin(0).setScale(k).setDepth(1); });
       SB.fit(this.add.image(L.nest.x, L.nest.y + 8, "nest").setOrigin(0.5, 0.78).setDepth(4));
       this.mush = w.mushrooms.map((m) => SB.fit(this.add.image(m.x, m.y + 4, "mush_off").setOrigin(0.5, 1).setDepth(3)));
       // soft dirt: frames of the quilted soil texture, one per tile
-      this.dirtS = new Map(L.dirt.map((i) => [i, this.add.image((i % L.w) * T - 20, Math.floor(i / L.w) * T - 20, "cave_dirt", `d${i}`).setOrigin(0).setDepth(2)]));
+      this.dirtS = new Map(L.dirt.map((i) => [i, this.add.image((i % L.w) * T - 20, Math.floor(i / L.w) * T - 20, "cave_dirt", `d${i}`).setOrigin(0).setScale(k).setDepth(2)]));
       // wet puddles: a three-slice of the Flow puddle (round ends, the middle stretched along the run)
       for (const run of runs(L, SB.MARK.WET).filter((r) => w.solidAt(r.c0, r.r1 + 1))) {
         // lies on the floor: centred on the floor's ink line (the rock blobs reach ~10 px above the tile edge)
@@ -125,6 +124,14 @@
       this.refreshHud();
     }
 
+    // spacing checks for tools/ui-audit.mjs: equal margins to the screen edges, and the card padding
+    spacing() {
+      const out = [{ name: "hud", kind: "edges", parts: [[this.pauseBtn, "l"], [this.pauseBtn, "t"], [this.friendIcons[this.friendIcons.length - 1], "r"]] }];
+      if (this.input2.showButtons) out.push({ name: "touch", kind: "edges", parts: [[this.btnS.left[0], "l"], [this.btnS.left[0], "b"], [this.btnS.up[0], "r"], [this.btnS.up[0], "b"]] });
+      if (this.overlay && this.cardCheck) out.push(this.cardCheck);
+      return out;
+    }
+
     pauseGame() {
       if (this.overlay || this.w.done || this.scene.isPaused()) return;
       this.scene.pause();
@@ -163,25 +170,31 @@
       const btn = this.input2.showButtons;
       // phones in portrait see fewer tiles across but follow Pip up and down; with on-screen buttons the camera may
       // look below the cave floor so the thumbs never cover Pip, a friend or the nest
-      const padS = btn ? this.input2.btnR * 3 : 0;
+      const padS = btn ? this.input2.padBottom : 0;
       const want = H > W ? Math.min(H / (13 * T), W / (7.5 * T)) : Math.min(H / (12 * T), W / (11 * T));
       const zoom = Math.min(2, Math.max(want, (H - padS) / (L.h * T), W / (L.w * T)));
       cam.setZoom(zoom);
       cam.setBounds(0, 0, L.w * T, L.h * T + padS / zoom);
       this.ui.setSize(W, H);
-      // HUD row: pause, bells, gems on the left; friends on the right; level name centred (second row if narrow)
-      const y = 14 + 26 * u;
-      this.pauseBtn.setScale(u).setPosition(14 + 32 * u, y);
-      this.bellIcon.setScale((40 * u) / this.bellIcon.height).setPosition(this.pauseBtn.x + 66 * u, y);
-      this.bellTxt.setScale(u).setPosition(this.bellIcon.x + 22 * u, y);
-      this.gemIcon.setScale((36 * u) / this.gemIcon.height).setPosition(this.bellTxt.x + this.bellTxt.displayWidth + 26 * u, y);
-      this.gemTxt.setScale(u).setPosition(this.gemIcon.x + 18 * u, y);
-      const fs = Math.min(40 * u, (W * 0.4) / Math.max(1, this.friendIcons.length) / 1.15);
-      this.friendIcons.forEach((ic, i) => ic.setScale(fs / ic.height).setPosition(W - 12 - fs * 0.6 - (this.friendIcons.length - 1 - i) * fs * 1.15, y));
-      const leftEnd = this.gemTxt.x + this.gemTxt.displayWidth + 16, rightStart = W - 12 - this.friendIcons.length * fs * 1.15;
+      // HUD row, G.s from the top, left and right edges: pause, bells, gems on the left; friends on the right;
+      // level name centred between them (on its own row, G.xs below, when it does not fit)
+      const G = SB.GAP;
+      this.pauseBtn.setScale(u);
+      const pb = SB.box(this.pauseBtn), y = G.s + pb.height / 2;
+      this.pauseBtn.setPosition(G.s + pb.width / 2, y);
+      this.bellIcon.setScale((40 * u) / this.bellIcon.height);
+      this.bellIcon.setPosition(G.s + pb.width + G.s + this.bellIcon.displayWidth / 2, y);
+      this.bellTxt.setScale(u).setPosition(this.bellIcon.x + this.bellIcon.displayWidth / 2 + G.xs / 2, y);
+      this.gemIcon.setScale((36 * u) / this.gemIcon.height);
+      this.gemIcon.setPosition(this.bellTxt.x + this.bellTxt.displayWidth + G.s + this.gemIcon.displayWidth / 2, y);
+      this.gemTxt.setScale(u).setPosition(this.gemIcon.x + this.gemIcon.displayWidth / 2 + G.xs / 2, y);
+      const n = this.friendIcons.length, fs = Math.min(40 * u, (W * 0.4 - G.xs * (n - 1)) / Math.max(1, n));
+      let fx = W - G.s;
+      for (let i = n - 1; i >= 0; i--) { const ic = this.friendIcons[i].setScale(fs / this.friendIcons[i].height); ic.setPosition(fx - ic.displayWidth / 2, y); fx -= ic.displayWidth + G.xs; }
+      const leftEnd = this.gemTxt.x + this.gemTxt.displayWidth + G.s, rightStart = fx + G.xs - G.s;
       this.levelTxt.setScale(u);
-      const fits = this.levelTxt.displayWidth < rightStart - leftEnd - 16 && W / 2 - this.levelTxt.displayWidth / 2 > leftEnd && W / 2 + this.levelTxt.displayWidth / 2 < rightStart;
-      this.levelTxt.setPosition(W / 2, fits ? y : y + 50 * u);
+      const fits = W / 2 - this.levelTxt.displayWidth / 2 > leftEnd && W / 2 + this.levelTxt.displayWidth / 2 < rightStart;
+      this.levelTxt.setPosition(W / 2, fits ? y : y + pb.height / 2 + G.xs + this.levelTxt.displayHeight / 2);
       this.placeButtons();
       this.halo.setAlpha(Math.min(W, H) < 600 ? 0.32 : 0.22);
       // RenderTexture.resize keeps the old backing texture in Phaser 3.90, so make a fresh one per size
@@ -207,7 +220,7 @@
         bg.setVisible(show); t.setVisible(show);
         if (!show) continue;
         const [x, y] = inp.btnPos[b], r = inp.btnR;
-        bg.setPosition(x, y).setScale((r * 2 * (b === "ping" ? 0.95 : 1)) / bg.height);
+        bg.setPosition(x, y).setScale((r * 2) / bg.height);
         t.setPosition(x, y).setFontSize(r * 0.8);
       }
     }
@@ -271,21 +284,25 @@
       const btns = buttons.map(([label, fn]) => SB.button(this, label, () => { close(); fn(); }, { size: 30, minW: 150 }).setDepth(202));
       [...objs, card, ...btns].forEach((o) => this.hud(o));
       const ov = this.overlay = {
+        // a stack of lines (G.s apart), G.m before the buttons; the card wraps it with G.m padding on every side
+        // and sits in the middle of the screen. Shrinks until it fits, but never text below 18 px.
         layout: () => {
-          const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H);
+          const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H), G = SB.GAP;
           objs[0].setSize(W, H);
-          // shrink the card to fit, but never text below 18 px: narrow screens wrap instead
-          const s = Math.max(Math.min(u, (H - 40) / 640, (W - 32) / 560), 0.9);
-          for (const t of texts) t.setWordWrapWidth(Math.max(200, (W - 72) / s));
-          const items = objs.slice(1), hs = items.map((o) => (o.setScale(s), (o.displayHeight || o.height * s) + 12 * s));
-          const col = btns.length && btns.length * 175 * s > W - 40, bh = !btns.length ? 0 : col ? btns.length * 66 * s + 10 : 90 * s;
-          const total = hs.reduce((a, b) => a + b, 0) + bh;
-          let y = Math.max(20, H / 2 - total / 2);
-          items.forEach((o, i) => { o.setPosition(W / 2, y + hs[i] / 2); y += hs[i]; });
-          btns.forEach((b, i) => b.setScale(Math.max(s, 0.9)).setPosition(col ? W / 2 : W / 2 + (i - (btns.length - 1) / 2) * 175 * s, col ? y + 36 * s + i * 66 * s : y + bh / 2));
-          const cw = Math.min(W - 12, Math.max(...items.map((o) => o.displayWidth || o.width * s), col ? 200 * s : btns.length * 175 * s) + 64 * s);
-          card.fit(cw, total + 44 * s);
-          card.setPosition(W / 2, Math.max(20, H / 2 - total / 2) + total / 2);
+          const items = objs.slice(1);
+          for (let s = Math.min(u, (W - 2 * G.m - 2 * G.s) / 520), k = 0; k < 6; k++, s = Math.max(0.9, s * 0.9)) {
+            s = Math.max(s, 0.9);
+            for (const t of texts) t.setWordWrapWidth(Math.max(200, (W - 2 * G.m - 2 * G.s) / s));
+            items.forEach((o) => o.setScale(s));
+            btns.forEach((b) => b.setScale(Math.max(s, 0.9)));
+            let y = SB.stack(items, W / 2, 0, items.map((o, i) => (i === items.length - 1 ? G.m : G.s)));
+            const bw = btns.reduce((a, b) => a + SB.box(b).width, 0) + G.s * (btns.length - 1);
+            if (bw <= W - 2 * G.m - 2 * G.s) SB.row(btns, W / 2, y + SB.box(btns[0] || items[0]).height / 2);
+            else SB.stack(btns, W / 2, y, G.s);
+            if (SB.bbox([...items, ...btns]).height + 2 * G.m <= H - 2 * G.s || s <= 0.9) break;
+          }
+          SB.centerOn([...items, ...btns], W / 2, H / 2);
+          this.cardCheck = SB.wrap("card", card, [...items, ...btns]);
         },
       };
       ov.layout();
