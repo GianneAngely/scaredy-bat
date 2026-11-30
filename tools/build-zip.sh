@@ -13,7 +13,8 @@ cp index.html dist/zip/
 cp -R lib dist/zip/lib
 mkdir -p dist/zip/assets dist/zip/src
 cp -R assets/fonts dist/zip/assets/fonts
-cp assets/art.js dist/zip/assets/
+cp assets/art.js assets/music.js dist/zip/assets/
+cp CREDITS.md dist/zip/
 for f in $(grep -o 'src="src/[^"]*"' index.html | sed 's/src="//;s/"//'); do mkdir -p "dist/zip/$(dirname "$f")"; cp "$f" "dist/zip/$f"; done
 rm -f $OUT
 (cd dist/zip && zip -qr ../scaredy-bat-itch.zip .)
