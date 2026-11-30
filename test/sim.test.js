@@ -25,13 +25,40 @@ test("pip falls to the floor and flapping lifts him", () => {
   assert.ok(w.bat.y < floorY - 30, "flap rises");
 });
 
-test("pings are limited and reveal tiles", () => {
+test("pings run out, ring again over time, and a lit mushroom refills them", () => {
   const w = new SB.World(SB.LEVELS[0]);
-  for (let i = 0; i < 10; i++) { w.step(DT, { ping: true }); run(w, () => ({}), 0.4); }
-  assert.strictEqual(w.pingsLeft, 0);
-  assert.strictEqual(w.pingsUsed, SB.LEVELS[0].pings);
-  assert.ok(w.events.some((e) => e.type === "empty"));
+  for (let i = 0; i < 10; i++) { w.step(DT, { ping: true }); run(w, () => ({}), 0.5); }
+  assert.ok(w.pingsUsed >= SB.LEVELS[0].pings, "used every bell");
+  assert.ok(w.events.some((e) => e.type === "empty"), "empty event");
   assert.ok(w.L.edges.some((i) => w.reveal(i) > 0), "walls remember the ping");
+  const left = w.pingsLeft;
+  run(w, () => ({}), SB.C.RECHARGE + 0.1);
+  assert.strictEqual(w.pingsLeft, left + 1, "a bell rings again");
+  w.pingsLeft = 0;
+  const m = w.mushrooms[0];
+  if (m) { Object.assign(w.bat, { x: m.x, y: m.y - 30 }); w.step(DT, {}); assert.strictEqual(w.pingsLeft, w.pingsMax); }
+});
+
+test("a friend Pip never pinged does not join, even right next to him", () => {
+  const w = new SB.World(SB.LEVELS[0]);
+  const f = w.friends[0];
+  for (let i = 0; i < 120; i++) { Object.assign(w.bat, { x: f.x - 20, y: f.y, vx: 0, vy: 0 }); w.step(DT, {}); }
+  assert.strictEqual(f.state, "lost");
+  assert.ok(w.events.some((e) => e.type === "sniff"), "it sniffles as a hint");
+  w.step(DT, { ping: true });
+  run(w, () => ({}), 0.5);
+  assert.strictEqual(f.state, "line");
+});
+
+test("gems hide until a ping reaches them; then Pip can pick them up", () => {
+  const w = new SB.World(SB.LEVELS[0]);
+  const g = w.gems[0];
+  assert.ok(g, "level 1 has gems");
+  Object.assign(w.bat, { x: g.x, y: g.y, vx: 0, vy: 0, invuln: 9 }); w.step(DT, {});
+  assert.ok(!g.got, "unseen gem is not collected");
+  w.step(DT, { ping: true }); run(w, () => ({}), 0.4);
+  Object.assign(w.bat, { x: g.x, y: g.y, vx: 0, vy: 0 }); w.step(DT, {});
+  assert.ok(g.got, "seen gem collected");
 });
 
 test("bump sends pip to checkpoint and the last friend back home", () => {
@@ -63,13 +90,15 @@ SB.LEVELS.forEach((def, i) => test(`pilot clears level ${i + 1} "${def.name}" wi
   assert.strictEqual(w.stars, 3, `pings ${w.pingsUsed}/${def.target} bumps ${w.bumps}`);
 }));
 
-// tuning: the pilot knows the map, a player does not, so the star goal leaves room above the pilot's count
-// and every level has at least two spare pings beyond the goal
-test("ping goals leave room for a player who does not know the map", () => {
-  for (const def of SB.LEVELS) {
-    const w = new SB.World(def);
-    run(w, SB.autoPilot(w), 180);
-    assert.ok(def.target >= w.pingsUsed + 1, `${def.name}: goal ${def.target}, pilot ${w.pingsUsed}`);
-    assert.ok(def.pings >= def.target + 2, `${def.name}: ${def.pings} pings, goal ${def.target}`);
-  }
+// the core rule: the dark hides the friends, so a pilot that never pings cannot finish any level
+SB.LEVELS.forEach((def, i) => test(`level ${i + 1} cannot be cleared without pinging`, () => {
+  const w = new SB.World(def);
+  run(w, SB.autoPilot(w, { noPing: true, skipGems: true }), 120);
+  assert.ok(!w.done, "cleared with zero pings");
+  assert.strictEqual(w.pingsUsed, 0);
+}));
+
+test("every level has 3 gems, and at least 8 levels hide one behind a secret wall", () => {
+  for (const def of SB.LEVELS) assert.strictEqual(SB.parseLevel(def).gems.length, 3, def.name);
+  assert.ok(SB.LEVELS.filter((d) => SB.parseLevel(d).secrets.length).length >= 8);
 });

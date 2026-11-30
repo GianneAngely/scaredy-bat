@@ -1,5 +1,7 @@
 // Test pilot for ?auto and Node tests. Plans a path over air tiles (Dijkstra, avoiding spider threads and
-// stalactite drop zones where it can), flies it with the keyboard scheme, and pings sparingly.
+// stalactite drop zones where it can), flies it with the keyboard scheme, and pings when something it needs
+// (a lost friend, a gem, a sleepy bridge) is in reach. SB.autoPilot(w, { noPing: true }) never pings: the
+// tests use it to prove a level cannot be cleared without pinging.
 (function (root) {
   "use strict";
   const SB = root.SB = root.SB || {};
@@ -54,21 +56,29 @@
   }
 
   SB.planPath = (w, from, to) => path(w, costMap(w), from, to);
-  SB.autoPilot = function (world) {
+  SB.autoPilot = function (world, opts = {}) {
     const T = SB.C.T, cost = costMap(world);
     const st = { lastPing: -99, route: null, replan: 0, goal: null };
     return function intent() {
       const w = world, b = w.bat;
       const line = w.line();
       const lost = w.friends.filter((f) => f.state === "lost");
-      // goal: a sleepy bridge a walker in the line is waiting at, else the nearest lost friend, else the nest
+      // goal: a sleepy bridge a walker in the line is waiting at, else the nearest lost friend or gem, else the nest
       let goal;
       const bridge = w.bridges.find((br) => !br.lit && line.some((f) => f.wait === "gap" && Math.abs(f.x - br.x) < T * 3));
+      // gems first (no friends trailing behind yet), then the friends
+      const gems = opts.skipGems ? [] : w.gems.filter((g) => !g.got);
+      const wants = gems.length ? gems : lost.map((f) => ({ x: f.x, y: f.y - (SB.KINDS[f.kind].move === "walk" ? 4 : 0) }));
       if (bridge) goal = { x: bridge.x, y: bridge.y - T * 1.5 };
-      else if (lost.length) {
-        const f = lost.reduce((a, c) => (Math.hypot(c.x - b.x, c.y - b.y) < Math.hypot(a.x - b.x, a.y - b.y) ? c : a));
-        goal = { x: f.x, y: f.y - (SB.KINDS[f.kind].move === "walk" ? 4 : 0) };
-      } else goal = { x: w.L.nest.x, y: w.L.nest.y - T * 0.5 };
+      else if (wants.length) goal = wants.reduce((a, c) => (Math.hypot(c.x - b.x, c.y - b.y) < Math.hypot(a.x - b.x, a.y - b.y) ? c : a));
+      else goal = { x: w.L.nest.x, y: w.L.nest.y - T * 0.5 };
+      // a walker left standing on a ledge (Pip flew down past it): fly back to it and lead it again
+      for (const f of line) {
+        const still = SB.KINDS[f.kind].move === "walk" && Math.abs(f.vx) < 5 && !f.wait && Math.hypot(f.x - b.x, f.y - b.y) > 2.5 * T;
+        st.still = st.still || {};
+        st.still[f.id] = still ? (st.still[f.id] || 0) + 1 / 60 : 0;
+        if (st.still[f.id] > 2) { goal = { x: f.x, y: f.y - T }; if (Math.hypot(f.x - b.x, f.y - T - b.y) < T) st.still[f.id] = 0; }
+      }
       if (w.t >= st.replan || !st.route || st.goal?.x !== goal.x || st.goal?.y !== goal.y) {
         st.route = path(w, cost, b, goal) || [goal];
         st.goal = goal;
@@ -80,13 +90,25 @@
       const aim = st.route[Math.min(k + 2, st.route.length - 1)];
       // wait for walkers that fell behind, and for a spider right ahead to climb away
       const behind = line.some((f) => f.wait !== "gap" && f.wait !== "wet" && (SB.KINDS[f.kind].move === "walk" ? Math.abs(f.x - b.x) : Math.hypot(f.x - b.x, f.y - b.y)) > 300);
-      const spider = w.spiders.some((s) => Math.abs(s.x - aim.x) < T * 1.6 && Math.abs(s.x - b.x) > T * 0.7 && Math.abs(s.x - b.x) < T * 2.5 && b.y + SB.C.BAT_HH > s.top && s.y + SB.C.SPIDER_R + 10 > b.y - SB.C.BAT_HH && Math.sign(s.x - b.x) === Math.sign(aim.x - b.x));
+      const spider = w.spiders.find((s) => Math.abs(s.x - aim.x) < T * 1.6 && Math.abs(s.x - b.x) > T * 0.7 && Math.abs(s.x - b.x) < T * 2.5 && b.y + SB.C.BAT_HH > s.top && s.y + SB.C.SPIDER_R + 10 > b.y - SB.C.BAT_HH && Math.sign(s.x - b.x) === Math.sign(aim.x - b.x));
       const dx = aim.x - b.x;
       const it = { mode: "flap", mx: behind || spider ? 0 : Math.abs(dx) > 10 ? Math.sign(dx) : 0, my: 0, hold: false, flap: false, ping: false };
-      const wantY = behind || spider ? Math.min(b.y, aim.y) : aim.y;
+      let wantY = behind || spider ? Math.min(b.y, aim.y) : aim.y;
+      // a spider ahead: duck under its lowest point when there is room, else wait for it to climb
+      if (spider) {
+        const under = spider.low + SB.C.SPIDER_R + SB.C.BAT_HH + 8;
+        if (!w.solidAt(Math.floor(b.x / T), Math.floor((under + SB.C.BAT_HH) / T)) && !w.solidAt(Math.floor(spider.x / T), Math.floor((under + SB.C.BAT_HH) / T))) wantY = under;
+      }
+      // passing a spider's thread: stay below the spider where it is now (never flap up into it)
+      for (const s of w.spiders) {
+        const below = s.y + SB.C.SPIDER_R + SB.C.BAT_HH + 50; // a flap carries Pip up about a tile
+        if (Math.abs(s.x - b.x) < T * 1.6 && b.y + SB.C.BAT_HH > s.top && !w.solidAt(Math.floor(b.x / T), Math.floor((below + SB.C.BAT_HH) / T))) wantY = Math.max(wantY, below);
+      }
       if (b.y > wantY + 6 && b.vy > -60) it.flap = true;
-      const near = w.friends.some((f) => !f.found && Math.hypot(f.x - b.x, f.y - b.y) < SB.C.PING_R * 0.85);
-      if ((w.pingsUsed === 0 && w.t > 0.5) || (near && w.t - st.lastPing > 3)) { it.ping = true; st.lastPing = w.t; }
+      const R = SB.C.PING_R * 0.8, inReach = (o) => Math.hypot(o.x - b.x, o.y - b.y) < R;
+      const walkers = line.some((f) => SB.KINDS[f.kind].ability !== "hop" && SB.KINDS[f.kind].move === "walk");
+      const need = w.friends.some((f) => !f.found && inReach(f)) || w.gems.some((g) => !g.seen && inReach(g)) || (walkers && w.bridges.some((br) => !br.lit && inReach(br)));
+      if (!opts.noPing && need && w.pingsLeft > 0 && w.t - st.lastPing > 0.6) { it.ping = true; st.lastPing = w.t; }
       it.aim = aim;
       return it;
     };

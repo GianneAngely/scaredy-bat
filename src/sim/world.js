@@ -10,7 +10,7 @@
     HOVER_G: 0.22, HOVER_MAX: 0.9, HOVER_FALL: 70,
     KB_SPEED: 230, KB_ACC: 900, DRIFT: 125, STEER_SPEED: 250, STEER_ACC: 800, SINK: 60,
     PING_R: 340, PING_GROW: 0.3, PING_FADE: 1.8, REVEAL_HOLD: 4,
-    BAT_HW: 13, BAT_HH: 10, F_HW: 13, F_HH: 13,
+    BAT_HW: 19, BAT_HH: 13, F_HW: 13, F_HH: 13,
     WALK: 165, HOP: 390, GAP: 64, JOIN: 110,
     NEST_R: 80, MUSH_R: 75, INVULN: 1.2,
     STAL_SHAKE: 0.55, STAL_REACH: 7, STAL_REGROW: 7,
@@ -18,7 +18,8 @@
     DRIP_EVERY: 2.4, DOUSE: 2.5,
     WIND: 520, GUST_ON: 2.2, GUST_OFF: 1.4,
     FIREFLY_LIGHT: 45,
-    MOTH_LIGHT: 80, DIG: 0.35, CLIMB: 120, BRIDGE_R: 150,
+    MOTH_LIGHT: 80, DIG: 0.35, CLIMB: 120,
+    RECHARGE: 3.2, PING_CD: 0.45, GEM_R: 36, PIP_LIGHT: 85, SNIFF_R: 170, SPACE: 38,
   };
   const T = C.T;
   const approach = (v, to, d) => (v < to ? Math.min(v + d, to) : Math.max(v - d, to));
@@ -41,11 +42,12 @@
   // v stalactite (falls when Pip passes under), s spider (lowest point of its thread), d drip, f firefly,
   // < > ^ wind (gusts push that way), x soft dirt (solid until Moley digs it), w wet puddle (walkers except
   // Shelly won't step in), | web strand (Tiny climbs it), ~ gap in the floor (only Ribbit hops it),
-  // = sleepy mushroom bridge over a gap (walkable once Pip wakes it). Short rows are padded with rock.
+  // = sleepy mushroom bridge over a gap (walkable once a ping wakes it), g gem (hidden until a ping reaches it),
+  // o secret wall (looks like rock until a ping reaches it; Pip and friends can pass it). Short rows are padded with rock.
   function parse(def) {
     const h = def.map.length, w = Math.max(...def.map.map((r) => r.length));
     const rows = def.map.map((r) => r.padEnd(w, "#"));
-    const L = { w, h, solid: new Uint8Array(w * h), wind: new Int8Array(w * h), mark: new Uint8Array(w * h), dirt: [], bridges: [], stal: [], spiders: [], drips: [], fireflies: [], friends: [], mushrooms: [], edges: [], start: null, nest: null };
+    const L = { w, h, solid: new Uint8Array(w * h), wind: new Int8Array(w * h), mark: new Uint8Array(w * h), dirt: [], bridges: [], stal: [], spiders: [], drips: [], fireflies: [], friends: [], mushrooms: [], gems: [], fake: [], secrets: [], edges: [], start: null, nest: null };
     const solidCh = (c, r) => r < 0 || r >= h || c < 0 || c >= w || rows[r][c] === "#";
     rows.forEach((row, r) => {
       [...row].forEach((ch, c) => {
@@ -71,6 +73,8 @@
           L.spiders.push({ c, r, x, top: top * T + 6, low: y, phase: (c * 1.7 + r) % 6.28 });
         } else if (ch === "d") L.drips.push({ c, r, x: x + 6, y0: r * T + 4, phase: (c * 0.37) % C.DRIP_EVERY });
         else if (ch === "f") L.fireflies.push({ x, y });
+        else if (ch === "g") L.gems.push({ x, y });
+        else if (ch === "o") L.fake.push(i);
         else if (WIND_DIR[ch]) L.wind[r * w + c] = "<>^".indexOf(ch) + 1;
         else if (ch >= "1" && ch <= "5") {
           const kind = def.friends?.[ch] ?? "moley";
@@ -80,10 +84,22 @@
         }
       });
     });
+    // secret walls: connected groups of o tiles, each revealed as one
+    const left = new Set(L.fake);
+    while (left.size) {
+      const first = left.values().next().value, cells = [], todo = [first];
+      left.delete(first);
+      while (todo.length) {
+        const i = todo.pop(); cells.push(i);
+        for (const j of [i - 1, i + 1, i - w, i + w]) if (left.has(j) && (Math.abs((j % w) - (i % w)) <= 1)) { left.delete(j); todo.push(j); }
+      }
+      const cx = cells.reduce((a, i) => a + (i % w) + 0.5, 0) / cells.length, cy = cells.reduce((a, i) => a + Math.floor(i / w) + 0.5, 0) / cells.length;
+      L.secrets.push({ cells, x: cx * T, y: cy * T });
+    }
     for (const b of L.bridges) b.x = (b.cells.reduce((a, i) => a + (i % w), 0) / b.cells.length + 0.5) * T;
     // rock tiles touching air: these keep a faint outline after a ping
     for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
-      if (L.solid[r * w + c] !== 1) continue;
+      if (L.solid[r * w + c] !== 1 && !L.fake.includes(r * w + c)) continue;
       if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => !solidCh(c + dc, r + dr) && c + dc >= 0 && c + dc < w && r + dr >= 0 && r + dr < h)) L.edges.push(r * w + c);
     }
     if (!L.start || !L.nest) throw new Error(`level ${def.name}: needs P and N`);
@@ -102,8 +118,14 @@
       this.digs = [];
       this.t = 0;
       this.events = [];
+      this.pingsMax = def.pings;
       this.pingsLeft = def.pings;
       this.pingsUsed = 0;
+      this.recharge = 0; // seconds toward the next bell
+      this.pingCD = 0;
+      this.gems = this.L.gems.map((g) => ({ ...g, seen: false, got: false }));
+      this.secrets = this.L.secrets.map((s) => ({ ...s, found: false }));
+      this.sniffAt = {};
       this.bumps = 0;
       this.pings = [];
       this.revealUntil = new Float32Array(this.L.w * this.L.h);
@@ -170,6 +192,10 @@
     step(dt, it = {}) {
       if (this.done) return;
       this.t += dt;
+      this.pingCD = Math.max(0, this.pingCD - dt);
+      if (this.pingsLeft < this.pingsMax) {
+        if ((this.recharge += dt) >= C.RECHARGE) { this.recharge = 0; this.pingsLeft++; this.events.push({ type: "recharge" }); }
+      } else this.recharge = 0;
       this.stepBat(dt, it);
       if (it.ping) this.ping();
       this.stepPings();
@@ -180,10 +206,14 @@
         if (!m.lit && Math.hypot(m.x - this.bat.x, m.y - T * 0.5 - this.bat.y) < C.MUSH_R) {
           m.lit = m.seen = true;
           this.checkpoint = { x: m.x, y: m.y - T * 1.5 };
+          this.pingsLeft = this.pingsMax; this.recharge = 0; // a lit mushroom rings every bell again
           this.events.push({ type: "mushroom", x: m.x, y: m.y });
         }
       }
-      for (const br of this.bridges) if (!br.lit && Math.hypot(br.x - this.bat.x, br.y - this.bat.y) < C.BRIDGE_R) this.wake(br);
+      for (const g of this.gems) if (g.seen && !g.got && Math.hypot(g.x - this.bat.x, g.y - this.bat.y) < C.GEM_R) {
+        g.got = true;
+        this.events.push({ type: "gem", x: g.x, y: g.y, n: this.gems.filter((q) => q.got).length });
+      }
       this.digs = this.digs.filter((d) => {
         if ((d.t -= dt) > 0) return true;
         for (const i of d.cells) this.solid[i] = 0;
@@ -225,7 +255,10 @@
       const wind = this.gustOn() && this.windAt(b.x, b.y);
       if (wind) { b.vx += wind[0] * C.WIND * dt; b.vy += wind[1] * C.WIND * dt; }
       if (Math.abs(b.vx) > 20) b.face = Math.sign(b.vx);
+      const vx0 = b.vx, vy0 = b.vy;
       const hit = this.move(b, dt, C.BAT_HW, C.BAT_HH);
+      if ((hit.x && Math.abs(vx0) > 140) || (hit.y && vy0 < -150)) this.events.push({ type: "wall", x: b.x, y: b.y, dx: hit.x ? Math.sign(vx0) : 0, dy: hit.y ? Math.sign(vy0) : 0 });
+      else if (hit.y && vy0 > 260) this.events.push({ type: "land", x: b.x, y: b.y + C.BAT_HH });
       if (hit.x) {
         if (mode === "drift") b.face = -b.face;
         b.vx = 0;
@@ -298,8 +331,9 @@
       this.bumps++;
       const line = this.line();
       const lost = line[line.length - 1];
+      const from = lost && { x: lost.x, y: lost.y };
       if (lost) { lost.state = "lost"; lost.x = lost.ox; lost.y = lost.oy; lost.vx = lost.vy = 0; }
-      this.events.push({ type: "bump", why, x: b.x, y: b.y, friend: lost?.id });
+      this.events.push({ type: "bump", why, x: b.x, y: b.y, friend: lost?.id, fx: from?.x, fy: from?.y });
       Object.assign(b, { x: this.checkpoint.x, y: this.checkpoint.y, vx: 0, vy: 0, invuln: C.INVULN });
       this.trail = [{ x: b.x, y: b.y }];
     }
@@ -307,7 +341,9 @@
     line() { return this.friends.filter((f) => f.state === "line").sort((a, b) => a.joined - b.joined); }
 
     ping() {
-      if (this.pingsLeft <= 0) { this.events.push({ type: "empty" }); return false; }
+      if (this.pingCD > 0) return false;
+      this.pingCD = C.PING_CD;
+      if (this.pingsLeft <= 0) { this.events.push({ type: "empty", wait: C.RECHARGE - this.recharge }); return false; }
       this.pingsLeft--;
       this.pingsUsed++;
       this.pings.push({ x: this.bat.x, y: this.bat.y, t0: this.t });
@@ -339,6 +375,10 @@
         }
         for (const m of this.mushrooms) if (near(m.x, m.y)) m.seen = true;
         for (const br of this.bridges) if (!br.lit && near(br.x, br.y)) this.wake(br);
+        for (const g of this.gems) if (!g.seen && near(g.x, g.y)) { g.seen = true; this.events.push({ type: "gemseen", x: g.x, y: g.y }); }
+        for (const s of this.secrets) if (!s.found && s.cells.some((i) => near((i % w + 0.5) * T, (Math.floor(i / w) + 0.5) * T))) {
+          s.found = true; this.events.push({ type: "secret", x: s.x, y: s.y });
+        }
       }
     }
 
@@ -361,18 +401,30 @@
       const b = this.bat, nest = this.L.nest;
       const atNest = Math.hypot(b.x - nest.x, b.y - nest.y) < C.NEST_R * 2;
       for (const f of this.friends) {
-        if (f.state === "lost" && (f.found || Math.hypot(f.x - b.x, f.y - b.y) < 50) && Math.hypot(f.x - b.x, f.y - b.y) < C.JOIN) {
-          if (!f.found) { f.found = true; this.events.push({ type: "found", id: f.id, x: f.x, y: f.y }); this.hook(f, "onFound"); }
+        const d = Math.hypot(f.x - b.x, f.y - b.y);
+        // a friend Pip has not pinged stays hidden in the dark: it only sniffles (a hint to ping)
+        if (f.state === "lost" && !f.found && d < C.SNIFF_R && this.t - (this.sniffAt[f.id] ?? -9) > 3) {
+          this.sniffAt[f.id] = this.t;
+          this.events.push({ type: "sniff", id: f.id, x: f.x, y: f.y });
+        }
+        if (f.state === "lost" && f.found && d < C.JOIN) {
           f.state = "line";
           f.joined = this.t;
           this.events.push({ type: "join", id: f.id, x: f.x, y: f.y });
           this.hook(f, "onJoin");
         }
       }
+      let prev = null;
       this.line().forEach((f, k) => {
         const tp = atNest ? { x: nest.x, y: nest.y - T * 0.6 } : this.trailPoint(k);
         if (SB.KINDS[f.kind].move === "fly") this.fly(f, tp, dt);
-        else this.walk(f, tp.x, dt);
+        else {
+          // walkers keep a little space from the walker ahead of them instead of piling onto one spot
+          let tx = tp.x;
+          if (prev && Math.abs(prev.y - f.y) < T && Math.abs(tx - prev.x) < C.SPACE) tx = prev.x + (f.x < prev.x ? -C.SPACE : C.SPACE);
+          this.walk(f, this.dropToward(f, tx, tp.y), dt);
+          prev = f;
+        }
         this.hook(f, "onStep", dt);
         const home = SB.KINDS[f.kind].move === "fly"
           ? Math.hypot(f.x - nest.x, f.y - nest.y) < T * 1.6
@@ -385,7 +437,8 @@
       });
       if (!this.done && this.friends.every((f) => f.state === "home")) {
         this.done = true;
-        this.stars = 1 + (this.pingsUsed <= this.def.target ? 1 + (this.bumps === 0 ? 1 : 0) : 0);
+        // stars: everyone home, every gem found (gems only show up in a ping), no bumps
+        this.stars = 1 + (this.gems.every((g) => g.got) ? 1 : 0) + (this.bumps === 0 ? 1 : 0);
         this.events.push({ type: "clear", stars: this.stars });
       }
     }
@@ -426,6 +479,20 @@
       }
     }
 
+    // Pip is far below a walker that stands right over him: the walker heads for the nearest ledge edge
+    // (within 4 tiles) and drops off it, instead of waiting on the ledge forever
+    dropToward(f, tx, ty) {
+      if (ty < f.y + 1.5 * T || Math.abs(tx - f.x) > 1.5 * T) return tx;
+      const feet = Math.floor((f.y + C.F_HH - 1) / T), col = Math.floor(f.x / T);
+      for (let d = 1; d <= 4; d++) for (const s of [Math.sign(tx - f.x) || 1, -(Math.sign(tx - f.x) || 1)]) {
+        const c = col + s * d;
+        let open = true;
+        for (let k = 1; k <= d && open; k++) if (this.walkSolid(col + s * k, feet)) open = false;
+        if (open && !this.walkSolid(c, feet + 1) && !this.markAt(c, feet + 1)) return (c + 0.5) * T + s * C.F_HW;
+      }
+      return tx;
+    }
+
     // Moley clears the soft dirt in front of her (feet row and the row above) after a short dig
     dig(f, c, feet) {
       const cells = [feet, feet - 1].map((r) => r * this.L.w + c).filter((i) => this.solid[i] === 2 && !this.digs.some((d) => d.cells.includes(i)));
@@ -462,11 +529,12 @@
       }
       out.push({ x: this.L.nest.x, y: this.L.nest.y - T * 0.4, r: 150, a: 0.85 });
       for (const m of this.mushrooms) if (m.lit) out.push({ x: m.x, y: m.y - T * 0.4, r: 140, a: 0.8 });
+      for (const g of this.gems) if (g.seen && !g.got) out.push({ x: g.x, y: g.y, r: 46, a: 0.6 });
       for (const f of this.friends) if (f.found && f.state !== "home") out.push({ x: f.x, y: f.y, r: SB.KINDS[f.kind].ability === "light" ? 95 : 55, a: SB.KINDS[f.kind].ability === "light" ? 0.7 : 0.45 });
       for (const f of this.fireflies) if (!f.follow) out.push({ x: f.x, y: f.y, r: 34, a: 0.5 });
       const flies = this.fireflies.filter((f) => f.follow).length;
       const moth = this.friends.some((f) => f.state === "line" && SB.KINDS[f.kind].ability === "light");
-      out.push({ x: b.x, y: b.y, r: 90 + flies * C.FIREFLY_LIGHT + (moth ? C.MOTH_LIGHT : 0), a: Math.min(0.85, 0.55 + flies * 0.1 + (moth ? 0.15 : 0)) * dim });
+      out.push({ x: b.x, y: b.y, r: C.PIP_LIGHT + flies * C.FIREFLY_LIGHT + (moth ? C.MOTH_LIGHT : 0), a: Math.min(0.85, 0.55 + flies * 0.1 + (moth ? 0.15 : 0)) * dim });
       return out;
     }
   }
