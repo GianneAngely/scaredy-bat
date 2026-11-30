@@ -11,6 +11,10 @@ from PIL import Image, ImageFilter
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW = ROOT / "art/flow/raw/panels"
+RAW2K = ROOT / "art/flow/raw/panels2k"  # the same Flow panels downloaded at 2K (Flow's download menu); used when present
+def raw(name):
+    p = RAW2K / name
+    return p if p.exists() else RAW / name
 PANELS = {
     "st_intro_1": "Bat_and_friends_sleeping_together_3cb830dd.jpg",
     "st_intro_2": "Bat_clings_during_storm_81a5a592.jpg",
@@ -31,7 +35,7 @@ PANELS = {
     "st_end_4": "Bat_sleeping_peacefully_with_fri____81183282.jpg",
 }
 
-src = Image.open(RAW / "Mole_cheering_up_bat_dbbe3dd9.jpg").convert("RGB")
+src = Image.open(raw("Mole_cheering_up_bat_dbbe3dd9.jpg")).convert("RGB")
 a = np.asarray(src.convert("L"), dtype=float)
 H, W = a.shape
 def scan(line):
@@ -51,10 +55,10 @@ rgb = np.asarray(src, dtype=float)
 sat = rgb.max(-1) - rgb.min(-1)
 outside &= ((a <= 70) & (sat < 45)) | ((a > 215) & (sat < 25))
 mask = Image.fromarray((outside * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.6))
-inner = 72  # every panel's content fills the square under the frame
+inner = round(72 * W / 1024)  # every panel's content fills the square under the frame
 
 for key, name in PANELS.items():
-    im = Image.open(RAW / name).convert("RGB")
+    im = Image.open(raw(name)).convert("RGB")
     w, h = im.size
     c = int(min(w, h) * 0.07)
     im = im.crop((c, c, w - c, h - c)).resize((W - 2 * inner // 3, H - 2 * inner // 3), Image.LANCZOS)
