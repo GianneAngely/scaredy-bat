@@ -35,8 +35,9 @@
       this.dirtS = new Map(L.dirt.map((i) => [i, this.add.image((i % L.w) * T - 20, Math.floor(i / L.w) * T - 20, "cave_dirt", `d${i}`).setOrigin(0).setDepth(2)]));
       // wet puddles: a three-slice of the Flow puddle (round ends, the middle stretched along the run)
       for (const run of runs(L, SB.MARK.WET).filter((r) => w.solidAt(r.c0, r.r1 + 1))) {
-        const src = this.textures.get("puddle").getSourceImage(), k = 20 / src.height, wpx = (run.c1 - run.c0 + 1) * T + 8;
-        this.add.nineslice((run.c0 + run.c1 + 1) / 2 * T, (run.r1 + 1) * T + 3, "puddle", undefined, wpx / k, src.height, src.width * 0.28, src.width * 0.28, 0, 0).setScale(k).setOrigin(0.5, 0.75).setDepth(3);
+        // lies on the floor: centred on the floor's ink line (the rock blobs reach ~10 px above the tile edge)
+        const src = this.textures.get("puddle").getSourceImage(), k = 16 / src.height, wpx = (run.c1 - run.c0 + 1) * T + 8;
+        this.add.nineslice((run.c0 + run.c1 + 1) / 2 * T, (run.r1 + 1) * T - 9, "puddle", undefined, wpx / k, src.height, src.width * 0.28, src.width * 0.28, 0, 0).setScale(k).setOrigin(0.5, 0.5).setDepth(3);
       }
       // web strands: the Flow strand repeated down the run (never stretched)
       for (const run of runs(L, SB.MARK.WEB, true)) {

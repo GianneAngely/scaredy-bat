@@ -202,7 +202,7 @@
       this.dim.setSize(W, H);
       this.card.fit(cw, h);
       this.card.setPosition(W / 2, y0 + h / 2);
-      this.scrollMax = Math.max(0, y0 + h + 16 - H);
+      this.scrollMax = Math.max(0, y0 + h + 4 - H);
       this.cameras.main.scrollY = Math.min(this.cameras.main.scrollY, this.scrollMax);
     }
   }
@@ -228,13 +228,13 @@
       const P = SB.prefs;
       this.head = txt(this, "Settings", 52, "#f6c445");
       const seg = (opts, cur, fn) => opts.map(([v, label]) => {
-        const b = SB.button(this, label, () => { fn(v); this.refresh(); }, { size: 26, minW: 120, cream: true });
+        const b = SB.button(this, label, () => { fn(v); this.refresh(); }, { size: 26, minW: 96, cream: true });
         b.v = v; b.cur = cur; return b;
       });
       this.rowsDef = [
         { label: "Music", ctl: [SB.slider(this, 240, P.get("music"), (v) => { SB.audio.init(); SB.audio.music(); P.set("music", v); })] },
         { label: "Sound", ctl: [SB.slider(this, 240, P.get("sfx"), (v) => { SB.audio.init(); P.set("sfx", v); SB.audio.play("click"); })] },
-        { label: "Controls", ctl: seg([["keys", "Keys"], ["tap", "One button"], ["drag", "Drag"]], () => SB.defaultScheme(), (v) => SB.saveScheme(v)), help: true },
+        { label: "Controls", ctl: seg([["keys", "Keys"], ["tap", "Tap"], ["drag", "Drag"]], () => SB.defaultScheme(), (v) => SB.saveScheme(v)), help: true },
         { label: "Motion", ctl: seg([["full", "Full"], ["reduced", "Reduced"]], () => P.get("motion"), (v) => P.set("motion", v)) },
         { label: "Text", ctl: seg([["normal", "Normal"], ["large", "Large"]], () => P.get("text"), (v) => { P.set("text", v); this.build(); this.layout(); }) },
       ];
@@ -242,9 +242,9 @@
       this.help = ink(this, "", 24, false);
       const extra = [];
       if (this.scale.fullscreenAvailable) extra.push(SB.button(this, "Full screen", () => this.scale.toggleFullscreen(), { size: 26, cream: true, minW: 150 }));
-      extra.push(SB.button(this, "Reset progress", () => this.confirmReset(), { size: 26, cream: true, minW: 150 }));
+      extra.push(SB.button(this, "Reset stars", () => this.confirmReset(), { size: 26, cream: true, minW: 140 }));
       this.extra = extra;
-      this.close = SB.button(this, "Done", () => this.done(), { size: 32, minW: 170 });
+      this.close = SB.button(this, "Done", () => this.done(), { size: 32, minW: 130 });
       this.refresh();
     }
 
@@ -266,21 +266,30 @@
       this.scene.resume(this.from);
     }
 
-    layout() {
-      const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H);
+    // lays out at scale u; when the card is taller than the screen it lays out again a little smaller (never
+    // below 0.9, the finger-size limit) and only then lets the card scroll
+    layout(uu) {
+      const W = this.scale.width, H = this.scale.height, u = uu ?? SB.uiScale(W, H);
       this.cameras.main.setSize(W, H);
       // wide: label column + controls; narrow: label above its controls (buttons wrap into lines);
       // short and wide (phone landscape): two columns side by side
       const twoCol = H < 560 && W > 700;
       const cw = Math.min(W - 12, (twoCol ? 900 : 760) * u), y0 = Math.max(8, Math.min(40, H * 0.04));
-      this.head.setScale(u).setPosition(W / 2, y0 + 50 * u);
-      const top = y0 + 92 * u;
+      this.head.setScale(u).setPosition(W / 2, y0 + 44 * u);
+      const top = y0 + 80 * u;
       const col = (rows, cx, width, wide, y) => {
-        const inner = width - 40 * u, labelW = wide ? 170 * u : 0, ctlW = inner - labelW, left = cx - inner / 2;
+        const inner = width - 56 * u, labelW = wide ? Math.min(170 * u, width * 0.3) : 0, ctlW = inner - labelW, left = cx - inner / 2;
         for (const r of rows) {
-          if (r.btn) { r.btn.setScale(u).setPosition(cx, y + 32 * u); y += 68 * u; continue; }
+          if (r.btns) {
+            // a row of buttons side by side when they fit, else one under the other
+            const ws = r.btns.map((b) => b.width * u), side = ws.reduce((a, b) => a + b + 12, -12) <= inner;
+            let x = cx - (side ? ws.reduce((a, b) => a + b + 12, -12) : 0) / 2;
+            r.btns.forEach((b, i) => { b.setScale(u).setPosition(side ? x + ws[i] / 2 : cx, y + 32 * u); if (side) x += ws[i] + 12; else y += 64 * u; });
+            if (side) y += 68 * u;
+            continue;
+          }
           r.t.setScale(u).setOrigin(wide ? 0 : 0.5, 0.5);
-          if (!wide) { r.t.setPosition(cx, y + 16 * u); y += 38 * u; }
+          if (!wide) { r.t.setPosition(cx, y + 14 * u); y += 32 * u; }
           const items = r.ctl.map((c) => ({ c, w: (c.width || 280) * u + 10 * u, h: (c.height || 48) * u }));
           const lines = [[]]; let lw = 0;
           for (const it of items) { if (lw + it.w > ctlW && lines.at(-1).length) { lines.push([]); lw = 0; } lines.at(-1).push(it); lw += it.w; }
@@ -292,14 +301,15 @@
             y += lh;
           });
           if (r.help) { this.help.setScale(u).setWordWrapWidth(inner / u).setPosition(cx, y + 14 * u); y += this.help.displayHeight + 12 * u; }
-          y += 6 * u;
+          y += (wide ? 6 : 1) * u;
         }
         return y;
       };
-      const R = this.rowsDef, ex = this.extra.map((btn) => ({ btn })), done = { btn: this.close };
+      const R = this.rowsDef, ex = { btns: this.extra }, done = { btns: [this.close] }, both = { btns: [...this.extra, this.close] };
       let end;
-      if (twoCol) end = Math.max(col([R[0], R[1], R[3], R[4]], W / 2 - cw / 4, cw / 2, false, top), col([R[2], ...ex, done], W / 2 + cw / 4, cw / 2, false, top));
-      else end = col([...R, ...ex, done], W / 2, cw, cw > 640, top);
+      if (twoCol) end = Math.max(col([R[0], R[1], R[3], R[4]], W / 2 - cw / 4, cw / 2, true, top), col([R[2], ex, done], W / 2 + cw / 4, cw / 2, false, top));
+      else end = col([...R, cw > 640 ? ex : both, ...(cw > 640 ? [done] : [])], W / 2, cw, cw > 640, top);
+      if (uu === undefined && end + 12 * u > H - 8 && u > 0.9) return this.layout(Math.max(0.9, u * (H - 8 - y0) / (end + 12 * u - y0)));
       this.fitCard(W, H, cw, y0, end - y0 + 12 * u);
     }
   }

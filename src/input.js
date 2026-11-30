@@ -7,7 +7,7 @@
   const SB = root.SB = root.SB || {};
   const MODE = { keys: "flap", tap: "drift", drag: "steer" };
   SB.SCHEMES = ["keys", "tap", "drag"];
-  SB.SCHEME_LABEL = { keys: "Keys: arrows fly, Space pings", tap: "One button: tap flaps, hold pings", drag: "Drag: drag to fly, tap pings" };
+  SB.SCHEME_LABEL = { keys: "Keys: arrows fly, Space pings", tap: "Tap: tap flaps, hold pings", drag: "Drag: drag to fly, tap pings" };
   SB.touch = () => matchMedia("(pointer: coarse)").matches || new URLSearchParams(location.search).has("buttons");
 
   class Input {

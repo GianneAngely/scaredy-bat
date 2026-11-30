@@ -1,10 +1,10 @@
-# Scaredy Bat — Game Design Document (v0.3, 2026-11-26)
+# Scaredy Bat — Game Design Document (v0.4, 2026-11-30)
 
 
 ## 1. Overview
 | | |
 |---|---|
-| Pitch | A storm scattered Pip's friends through the dark cave. Pip, a bat who is scared of the dark, pings to find them and leads them home in a wobbly line. Pings are limited. |
+| Pitch | A storm scattered Pip's friends through the dark cave. Pip, a bat who is scared of the dark, pings to find them and leads them home in a wobbly line. Only a ping shows the friends, the gems and the secret walls. |
 | Genre | Cozy puzzle-action, level based |
 | Platform | Web browser (itch.io), desktop + phone |
 | Engine | Phaser 3 (same stack as Cake Tower); all art made in Google Flow, composed in code |
@@ -23,15 +23,18 @@ Light framing, told in a few doodle comic panels (no dialogue trees).
 ## 3. Core loop
 1. Level starts in darkness, with the nest marked by a soft glow.
 2. Fly through the cave; **ping** to light the surroundings briefly in pastel crayon colours.
-3. Find the lost friends (1–4 per level); each one joins a line behind Pip.
-4. Lead the line home to the nest.
-5. Level complete, then rate 1–3 stars.
+3. Ping to find the lost friends (1–5 per level): a friend stays hidden in the dark until a ping reaches it, then joins the line behind Pip.
+4. Ping to find the 3 gems hidden in each level (some behind secret walls) and pick them up.
+5. Lead the line home to the nest.
+6. Level complete, then rate 1–3 stars.
 
 ## 4. Mechanics
-- **Echo ping (limited):**
-  - Each level gives N pings.
-  - A ping lights a circle that fades over about 1.5 s; walls and hazards stay faintly outlined for a moment.
-  - Unused pings count toward stars.
+- **Echo ping (bells that ring again):**
+  - Each level gives 2–5 bells. A used bell rings again after 3.2 s; a lit mushroom rings them all at once.
+  - A ping lights a circle that fades over about 1.8 s; walls stay faintly outlined for 4 s.
+  - Only a ping finds friends (an unpinged friend just sniffles when Pip is near), gems, sleepy bridges and secret walls.
+- **Gems:** 3 per level, invisible until a ping reaches them; then they glow and Pip can pick them up.
+- **Secret walls:** look exactly like rock; a ping shows the gap behind (a hidden nook, or in some levels the way on).
 - **Flight:** gentle gravity with flaps; the bat can hover briefly.
 - **Cave hazards:**
   - Stalactites can fall when you fly under them.
@@ -66,6 +69,10 @@ A friend that cannot pass waits with a "?" until Pip brings the line back.
 
 The game picks a default per device and offers the option in settings.
 
+Settings (all saved): music volume, sound volume, controls, motion (full / reduced), text size (normal / large),
+full screen, reset progress (asks first). Pause (Esc / P / the II button): resume, restart, settings, leave level
+(asks first).
+
 ## 6. Levels & progression (~20 levels)
 | Area | Levels | New idea |
 |---|---|---|
@@ -74,10 +81,14 @@ The game picks a default per device and offers the option in settings.
 | 3. Spider Garden | 11–15 | spiders, fireflies |
 | 4. Windy Chimney | 16–20 | wind, combining everything |
 
-Stars per level:
+Stars per level (each one is its own goal):
 - ★ bring every friend home
-- ★★ use ≤ X pings
-- ★★★ also no bumps
+- ★ find all 3 gems (rewards good pinging)
+- ★ no bumps
+
+Each area follows introduce, develop, twist, test. Shapes vary: a short first tunnel, a hidden way down (secret
+wall), a nest in the middle with friends on both sides, high road / low road, a well, a lantern hall with only two
+bells, a mirrored hall, a spider tunnel, a zigzag climb, an updraft chimney, crosswinds and the finale.
 
 ## 7. Feel & juice
 - Pip's fear animations:
@@ -85,8 +96,11 @@ Stars per level:
   - squeaks when a ping reveals a spider
   - happy wiggle in the light
 - Crayon wobble on all outlines (boiling lines, 3 frames).
+- Juice: dust on flaps and landings, squash on wall bumps, sparkles and hearts for found friends, confetti at the nest,
+  screen shake and a pink flash on a bump, the lost friend visibly runs home; "reduce motion" turns shake, flash and trembling off.
+- Every hazard (stalactite, spider, drop) glows pink and always moves a little; decor is toned down and never glows.
 - Sound:
-  - soft cave ambience
+  - a calm CC0 music loop ("Calm Track" by pmiller, see CREDITS.md)
   - the ping is a pastel chime with an echo tail
   - each friend has its own squeak when found
 
