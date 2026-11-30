@@ -1,12 +1,15 @@
-// Play scene: one cave level. The sim runs at a fixed 60 Hz; this scene draws it and the darkness over it.
+// Play scene: one cave level. The sim runs at a fixed 60 Hz; this scene draws it, the darkness over it, the HUD
+// and all the feedback (dust, squash, sparkles, confetti, screen shake; less of it with "reduce motion").
 (function (root) {
   "use strict";
   const SB = root.SB = root.SB || {};
   const Q = new URLSearchParams(location.search);
   const DT = 1 / 60, PAD = 160; // PAD: darkness margin so a camera jump never shows an unlit edge
   const RAINBOW = [0xf6c445, 0xf0705a, 0xff6fb5, 0x3fc5b2, 0x7cc86a];
-  const SOUNDS = ["ping", "empty", "flap", "join", "bump", "home", "mushroom", "shake", "crash", "spider", "douse", "splash", "firefly", "dig", "hop", "bridge"];
+  const SOUNDS = ["ping", "empty", "recharge", "flap", "wall", "land", "join", "bump", "home", "mushroom", "shake", "crash", "spider", "douse", "splash", "firefly", "dig", "hop", "bridge", "gemseen", "secret"];
   const AREA_END = { 4: "area1", 9: "area2", 14: "area3", 19: "ending" };
+  const DANGER = 0xff4f9a; // every hazard glows this pink; nothing else in the cave does
+  const INK = "#1d1622";
 
   class Play extends Phaser.Scene {
     constructor() { super("Play"); }
@@ -20,46 +23,49 @@
       const def = SB.LEVELS[this.levelIdx];
       const w = this.w = new SB.World(def), L = w.L, T = SB.C.T;
       SB.play = this;
-      this.acc = 0;
-      this.flapT = 0;
-      this.happyT = 0;
-      this.scaredT = 0;
-      this.hudObjs = [];
-      this.overlay = null;
-      this.dark = null;
+      Object.assign(this, { acc: 0, flapT: 0, happyT: 0, scaredT: 0, pingT: 0, hudObjs: [], overlay: null, dark: null, sq: { x: 1, y: 1 } });
       SB.drawCave(this, "cave", L, this.levelIdx + 1, def.area);
 
       this.add.image(0, 0, "cave").setOrigin(0).setDepth(0);
+      // secret walls look like rock until a ping finds them
+      this.secretS = w.secrets.map((s, k) => { const d = this.textures.get(`cave_s${k}`).customData; return this.add.image(d.ox, d.oy, `cave_s${k}`).setOrigin(0).setDepth(1); });
       SB.fit(this.add.image(L.nest.x, L.nest.y + 8, "nest").setOrigin(0.5, 0.78).setDepth(4));
       this.mush = w.mushrooms.map((m) => SB.fit(this.add.image(m.x, m.y + 4, "mush_off").setOrigin(0.5, 1).setDepth(3)));
-      // ability tiles: soft dirt blocks, wet puddles, web strands, mushroom bridges
-      this.dirtS = new Map(L.dirt.map((i) => [i, SB.fit(this.add.image((i % L.w + 0.5) * T, (Math.floor(i / L.w) + 0.5) * T, "dirt").setDepth(2).setAngle(((i * 37) % 4) * 90))]));
+      // soft dirt: frames of the quilted soil texture, one per tile
+      this.dirtS = new Map(L.dirt.map((i) => [i, this.add.image((i % L.w) * T - 20, Math.floor(i / L.w) * T - 20, "cave_dirt", `d${i}`).setOrigin(0).setDepth(2)]));
+      // wet puddles: a three-slice of the Flow puddle (round ends, the middle stretched along the run)
       for (const run of runs(L, SB.MARK.WET).filter((r) => w.solidAt(r.c0, r.r1 + 1))) {
-        const x = (run.c0 + run.c1 + 1) / 2 * T, y = (run.r1 + 1) * T + 6;
-        this.add.image(x, y, "puddle").setOrigin(0.5, 0.8).setDepth(3).setDisplaySize((run.c1 - run.c0 + 1.3) * T, 22);
+        const src = this.textures.get("puddle").getSourceImage(), k = 20 / src.height, wpx = (run.c1 - run.c0 + 1) * T + 8;
+        this.add.nineslice((run.c0 + run.c1 + 1) / 2 * T, (run.r1 + 1) * T + 3, "puddle", undefined, wpx / k, src.height, src.width * 0.28, src.width * 0.28, 0, 0).setScale(k).setOrigin(0.5, 0.75).setDepth(3);
       }
+      // web strands: the Flow strand repeated down the run (never stretched)
       for (const run of runs(L, SB.MARK.WEB, true)) {
-        const img = this.add.image((run.c0 + 0.25) * T, run.r0 * T - 10, "web").setOrigin(0.5, 0).setDepth(3);
-        img.setDisplaySize(SB.ART.web.w, (run.r1 - run.r0 + 1) * T + 14);
+        const src = this.textures.get("web").getSourceImage(), k = SB.ART.web.w / src.width;
+        this.add.tileSprite((run.c0 + 0.3) * T, run.r0 * T - 10, SB.ART.web.w, (run.r1 - run.r0 + 1) * T + 14, "web").setTileScale(k, k).setOrigin(0.5, 0).setDepth(3);
       }
       this.bridgeS = w.bridges.map((b) => {
         const n = b.cells.length, img = this.add.image(b.x, b.y - 8, "bridge_off").setOrigin(0.5, 0.25).setDepth(3);
-        img.setScale(((n + 0.7) * T) / img.width);
-        return img;
+        return img.setScale(((n + 0.7) * T) / img.width);
       });
-      this.stalS = w.stal.map((s) => SB.fit(this.add.image(s.x, s.y0 - 4, "stal").setOrigin(0.5, 0).setDepth(6)));
-      this.threads = w.spiders.map((s) => this.add.image(s.x, s.top - 8, "web").setOrigin(0.5, 0).setDepth(6).setAlpha(0.85));
-      this.spiderS = w.spiders.map((s) => SB.fit(this.add.image(s.x, s.y, "spider").setDepth(7)));
+      const glow = (o) => { o.preFX?.setPadding(10); o.preFX?.addGlow(DANGER, 3, 0, false, 0.1, 8); return o; };
+      this.stalS = w.stal.map((s) => glow(SB.fit(this.add.image(s.x, s.y0 - 4, "stal").setOrigin(0.5, 0).setDepth(6))));
+      this.threadG = this.add.graphics().setDepth(6);
+      this.spiderS = w.spiders.map((s) => glow(SB.fit(this.add.image(s.x, s.y, "spider").setDepth(7))));
+      this.dripS = L.drips.map((d) => glow(SB.fit(this.add.image(d.x, d.y0 + 2, "drop").setOrigin(0.5, 0.2).setDepth(6))));
       this.dropS = [];
-      this.friendS = w.friends.map((f) => SB.fit(this.add.image(f.x, f.y + SB.C.F_HH, `f_${f.kind}`).setOrigin(0.5, 1).setDepth(5).setFlipX(!!SB.FACES_LEFT[f.kind])));
-      this.bubbles = w.friends.map(() => this.add.text(0, 0, "?", { fontFamily: SB.FONT, fontSize: "30px", fontStyle: "700", color: "#fff3dc", stroke: "#1d1622", strokeThickness: 6 }).setOrigin(0.5).setDepth(41).setVisible(false));
+      this.gemS = w.gems.map((g) => { const im = SB.fit(this.add.image(g.x, g.y, "d_crystal").setDepth(24).setVisible(false)); im.preFX?.setPadding(10); im.preFX?.addGlow(0xbfeaff, 2, 0, false, 0.1, 8); return im; });
+      this.friendS = w.friends.map((f) => SB.fit(this.add.image(f.x, f.y + SB.C.F_HH, `f_${f.kind}`).setOrigin(0.5, 1).setDepth(5).setFlipX(!!SB.FACES_LEFT[f.kind]).setVisible(false)));
+      this.bubbles = w.friends.map(() => this.add.text(0, 0, "?", { fontFamily: SB.FONT, fontSize: "30px", fontStyle: "700", color: "#fff3dc", stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(41).setVisible(false));
       this.flyS = w.fireflies.map((f) => SB.fit(this.add.image(f.x, f.y, "firefly").setDepth(26)));
       // a soft light behind Pip keeps the dark bat readable on the dark cave
-      this.halo = this.add.image(0, 0, "brush").setDepth(29).setTint(0xfff3dc).setAlpha(0.22).setScale(0.62);
+      this.halo = this.add.image(0, 0, "brush").setDepth(29).setTint(0xfff3dc).setAlpha(0.22).setScale(0.5);
       this.bat = SB.fit(this.add.image(w.bat.x, w.bat.y, "pip_mid").setDepth(30));
       this.windG = this.add.graphics().setDepth(22);
       this.windCells = [];
       for (let i = 0; i < L.wind.length; i++) if (L.wind[i]) this.windCells.push(i);
+      this.dust = this.add.particles(0, 0, "dot", { lifespan: 500, speed: { min: 20, max: 70 }, scale: { start: 0.5, end: 0 }, alpha: { start: 0.55, end: 0 }, tint: 0xd9cbb5, emitting: false }).setDepth(29);
+      this.sparks = this.add.particles(0, 0, "dot", { lifespan: 700, speed: { min: 60, max: 180 }, scale: { start: 0.45, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xfff3dc, 0xbfeaff, 0xf6c445], blendMode: "ADD", emitting: false }).setDepth(42);
+      this.confetti = this.add.particles(0, 0, "chip", { lifespan: 1600, speed: { min: 140, max: 320 }, angle: { min: 225, max: 315 }, gravityY: 420, rotate: { min: 0, max: 360 }, scale: { start: 1.1, end: 0.7 }, tint: RAINBOW, emitting: false }).setDepth(43);
 
       // darkness: a render texture covering the camera view, refilled and erased by lights every frame
       this.brush = this.make.image({ key: "brush", add: false });
@@ -67,7 +73,6 @@
       this.noDark = Q.has("light");
 
       const cam = this.cameras.main;
-      cam.setBounds(0, 0, L.w * T, L.h * T);
       cam.startFollow(this.bat, true, 0.12, 0.12);
       cam.setBackgroundColor(SB.NIGHT);
       this.ui = this.cameras.add(0, 0, this.scale.width, this.scale.height);
@@ -76,77 +81,108 @@
       this.pilot = Q.has("auto") ? SB.autoPilot(w) : null;
       this.buildHud();
       this.scale.on("resize", this.layout, this);
-      this.events.once("shutdown", () => this.scale.off("resize", this.layout, this));
-      this.events.on("resume", () => { this.input2.scheme = SB.defaultScheme(); this.refreshHud(); this.layout(); });
+      const hidden = () => this.started && !this.overlay && !this.w.done && !this.pilot && this.pauseGame();
+      this.game.events.on("hidden", hidden);
+      this.events.once("shutdown", () => { this.scale.off("resize", this.layout, this); this.game.events.off("hidden", hidden); });
+      this.events.on("resume", () => { this.input2.scheme = SB.defaultScheme(); this.acc = 0; this.rebuildHudText(); this.layout(); });
       this.input.keyboard.on("keydown-C", () => this.cycleScheme());
       this.input.keyboard.on("keydown-R", () => !this.overlay && this.restart());
-      this.input.keyboard.on("keydown-ESC", () => this.scene.start("Select"));
+      this.input.keyboard.on("keydown-ESC", () => this.pauseGame());
+      this.input.keyboard.on("keydown-P", () => this.pauseGame());
       this.layout();
+      SB.audio.music();
       if (!this.started) this.showStart();
+      if (this.started) this.cameras.main.fadeIn(SB.calm() ? 0 : 350, 28, 31, 58);
     }
 
     // HUD objects render only on the zoom-1 ui camera; everything else only on the main camera
     hud(o) { this.hudObjs.push(o); this.cameras.main.ignore(o); return o; }
     worldObj(o) { this.ui.ignore(o); return o; }
+    hudText(s, size, color) {
+      return this.hud(this.add.text(0, 0, s, { fontFamily: SB.FONT, fontSize: `${Math.round(size * SB.textK())}px`, fontStyle: "700", color, stroke: INK, strokeThickness: 6 }).setDepth(100));
+    }
 
     buildHud() {
-      const def = this.w.def;
-      this.bells = [];
-      for (let i = 0; i < def.pings; i++) this.bells.push(this.hud(SB.fit(this.add.image(0, 0, "bell_on")).setDepth(100)));
-      this.goal = this.hud(this.add.text(0, 0, `goal: ${def.target} pings`, { fontFamily: SB.FONT, fontSize: "20px", fontStyle: "700", color: "#f6c445", stroke: "#1d1622", strokeThickness: 5 }).setOrigin(0, 0.5).setDepth(100));
-      this.friendIcons = this.w.friends.map((f) => this.hud(SB.fit(this.add.image(0, 0, `f_${f.kind}`)).setDepth(100)));
-      this.levelTxt = this.hud(this.add.text(0, 0, `${this.levelIdx + 1}. ${def.name}`, { fontFamily: SB.FONT, fontSize: "26px", fontStyle: "700", color: "#fff3dc", stroke: "#1d1622", strokeThickness: 5 }).setOrigin(0.5, 0).setDepth(100).setAlpha(0.85));
-      this.gear = this.hud(SB.iconButton(this, "icon_gear", 44, () => this.openSettings()).setDepth(100));
-      this.menuBtn = this.hud(SB.button(this, "levels", () => this.scene.start("Select"), { size: 20, cream: true }).setDepth(100));
+      const w = this.w;
+      this.pauseBtn = this.hud(SB.button(this, "II", () => this.pauseGame(), { size: 28, minW: 56, cream: true }).setDepth(100));
+      this.bellIcon = this.hud(SB.fit(this.add.image(0, 0, "bell_on")).setDepth(100));
+      this.rechargeG = this.hud(this.add.graphics().setDepth(99));
+      this.gemIcon = this.hud(this.add.image(0, 0, "d_crystal").setDepth(100));
+      this.friendIcons = w.friends.map((f) => this.hud(SB.fit(this.add.image(0, 0, `f_${f.kind}`)).setDepth(100)));
+      this.rebuildHudText();
       this.btnS = {};
       this.ui.ignore(this.children.list.filter((o) => !this.hudObjs.includes(o)));
       this.refreshHud();
     }
 
-    openSettings() {
-      if (this.scene.isPaused()) return;
-      this.scene.pause();
-      this.scene.launch("Settings", { from: "Play" });
+    // texts are rebuilt when the text size setting changes
+    rebuildHudText() {
+      for (const k of ["bellTxt", "gemTxt", "levelTxt"]) this[k]?.destroy();
+      this.bellTxt = this.hudText("", 26, "#f6c445").setOrigin(0, 0.5);
+      this.gemTxt = this.hudText("", 26, "#bfeaff").setOrigin(0, 0.5);
+      this.levelTxt = this.hudText(`${this.levelIdx + 1}. ${this.w.def.name}`, 26, "#fff3dc").setOrigin(0.5, 0.5).setAlpha(0.9);
+      this.refreshHud();
     }
 
-    uiHit(p) { return [this.gear, this.menuBtn].some((o) => o.getBounds().contains(p.x, p.y)) || !!this.overlay; }
+    pauseGame() {
+      if (this.overlay || this.w.done || this.scene.isPaused()) return;
+      this.scene.pause();
+      this.scene.launch("Pause", { level: this.levelIdx });
+    }
+
+    uiHit(p) { return this.pauseBtn.getBounds().contains(p.x, p.y) || !!this.overlay; }
 
     cycleScheme() {
       const s = SB.SCHEMES[(SB.SCHEMES.indexOf(this.input2.scheme) + 1) % SB.SCHEMES.length];
       this.input2.scheme = s;
       SB.saveScheme(s);
-      this.refreshHud();
       this.layout();
       this.pop(SB.SCHEME_LABEL[s], this.w.bat.x, this.w.bat.y - 60, "#fff3dc");
     }
 
     refreshHud() {
       const w = this.w;
-      this.bells.forEach((b, i) => b.setTexture(i < w.pingsLeft ? "bell_on" : "bell_off"));
-      this.goal.setColor(w.pingsUsed <= w.def.target ? "#f6c445" : "#9a93ad");
-      this.friendIcons.forEach((ic, i) => ic.setAlpha(w.friends[i].state === "home" ? 1 : w.friends[i].found ? 0.65 : 0.28));
+      this.bellTxt.setText(`×${w.pingsLeft}`).setColor(w.pingsLeft ? "#f6c445" : "#9a93ad");
+      this.bellIcon.setTexture(w.pingsLeft ? "bell_on" : "bell_off");
+      this.gemTxt.setText(`${w.gems.filter((g) => g.got).length}/${w.gems.length}`);
+      this.friendIcons.forEach((ic, i) => ic.setAlpha(w.friends[i].state === "home" ? 1 : w.friends[i].found ? 0.7 : 0.3));
+      // the next bell fills up as a ring around the bell icon
+      const g = this.rechargeG.clear(), k = w.pingsLeft < w.pingsMax ? w.recharge / SB.C.RECHARGE : 0;
+      if (k > 0) {
+        g.lineStyle(5, 0x1d1622, 0.8).beginPath().arc(this.bellIcon.x, this.bellIcon.y, this.bellIcon.displayHeight * 0.62, 0, Math.PI * 2).strokePath();
+        g.lineStyle(4, 0xf6c445, 1).beginPath().arc(this.bellIcon.x, this.bellIcon.y, this.bellIcon.displayHeight * 0.62, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2).strokePath();
+      }
     }
 
     layout() {
-      const W = this.scale.width, H = this.scale.height, T = SB.C.T, cam = this.cameras.main;
+      const W = this.scale.width, H = this.scale.height, T = SB.C.T, cam = this.cameras.main, L = this.w.L;
+      const u = SB.uiScale(W, H);
       cam.setSize(W, H);
-      // about 11 x 12 tiles in view, but never so far out that the screen shows past the cave's edge
-      const L = this.w.L;
-      cam.setZoom(Math.min(2, Math.max(Math.min(H / (12 * T), W / (11 * T)), H / (L.h * T), W / (L.w * T))));
-      this.ui.setSize(W, H);
-      const s = Math.min(1, W / 700), narrow = W < 600;
-      const bellH = 34 * s;
-      this.bells.forEach((b, i) => { b.setScale(bellH / b.height); b.setPosition(26 + i * 34 * s, 30); });
-      this.goal.setScale(s).setPosition(14, 30 + 32 * s);
-      this.friendIcons.forEach((ic, i) => { ic.setScale((40 * s) / ic.height); ic.setPosition(W - 30 * s - (this.friendIcons.length - 1 - i) * 46 * s, 34); });
-      this.levelTxt.setPosition(W / 2, narrow ? 66 * s + 40 : 10).setScale(s);
       this.input2.layout(W, H);
       const btn = this.input2.showButtons;
-      this.gear.setScale(s).setPosition(30 * s + 6, btn ? H - this.input2.btnR * 3.1 : H - 32 * s);
-      this.menuBtn.setScale(s).setPosition(W - 50 * s - 6, btn ? H - this.input2.btnR * 4.7 : H - 26 * s);
+      // phones in portrait see fewer tiles across but follow Pip up and down; with on-screen buttons the camera may
+      // look below the cave floor so the thumbs never cover Pip, a friend or the nest
+      const padS = btn ? this.input2.btnR * 3 : 0;
+      const want = H > W ? Math.min(H / (13 * T), W / (7.5 * T)) : Math.min(H / (12 * T), W / (11 * T));
+      const zoom = Math.min(2, Math.max(want, (H - padS) / (L.h * T), W / (L.w * T)));
+      cam.setZoom(zoom);
+      cam.setBounds(0, 0, L.w * T, L.h * T + padS / zoom);
+      this.ui.setSize(W, H);
+      // HUD row: pause, bells, gems on the left; friends on the right; level name centred (second row if narrow)
+      const y = 14 + 26 * u;
+      this.pauseBtn.setScale(u).setPosition(14 + 32 * u, y);
+      this.bellIcon.setScale((40 * u) / this.bellIcon.height).setPosition(this.pauseBtn.x + 66 * u, y);
+      this.bellTxt.setScale(u).setPosition(this.bellIcon.x + 22 * u, y);
+      this.gemIcon.setScale((36 * u) / this.gemIcon.height).setPosition(this.bellTxt.x + this.bellTxt.displayWidth + 26 * u, y);
+      this.gemTxt.setScale(u).setPosition(this.gemIcon.x + 18 * u, y);
+      const fs = Math.min(40 * u, (W * 0.4) / Math.max(1, this.friendIcons.length) / 1.15);
+      this.friendIcons.forEach((ic, i) => ic.setScale(fs / ic.height).setPosition(W - 12 - fs * 0.6 - (this.friendIcons.length - 1 - i) * fs * 1.15, y));
+      const leftEnd = this.gemTxt.x + this.gemTxt.displayWidth + 16, rightStart = W - 12 - this.friendIcons.length * fs * 1.15;
+      this.levelTxt.setScale(u);
+      const fits = this.levelTxt.displayWidth < rightStart - leftEnd - 16 && W / 2 - this.levelTxt.displayWidth / 2 > leftEnd && W / 2 + this.levelTxt.displayWidth / 2 < rightStart;
+      this.levelTxt.setPosition(W / 2, fits ? y : y + 50 * u);
       this.placeButtons();
-      // phones: Pip is small on screen, so his cream glow is a little stronger
-      this.halo.setAlpha(Math.min(W, H) < 600 ? 0.34 : 0.22).setScale(Math.min(W, H) < 600 ? 0.72 : 0.62);
+      this.halo.setAlpha(Math.min(W, H) < 600 ? 0.32 : 0.22);
       // RenderTexture.resize keeps the old backing texture in Phaser 3.90, so make a fresh one per size
       const dw = Math.ceil(W / cam.zoom) + 2 * PAD, dh = Math.ceil(H / cam.zoom) + 2 * PAD;
       if (!this.dark || this.dark.width !== dw || this.dark.height !== dh) {
@@ -154,6 +190,7 @@
         this.dark = this.worldObj(this.add.renderTexture(0, 0, dw, dh).setOrigin(0).setDepth(20));
       }
       this.overlay?.layout();
+      this.refreshHud();
     }
 
     // on-screen buttons for the keys scheme on phones: Flow-made round buttons with a glyph
@@ -161,8 +198,8 @@
       const inp = this.input2, glyph = { left: "◀", right: "▶", up: "▲", ping: "" };
       for (const b in glyph) {
         if (!this.btnS[b]) {
-          const bg = this.hud(this.add.image(0, 0, b === "ping" ? "bell_on" : "btn_round").setDepth(99).setAlpha(0.85));
-          const t = this.hud(this.add.text(0, 0, glyph[b], { fontFamily: SB.FONT, fontSize: "40px", fontStyle: "700", color: "#1d1622" }).setOrigin(0.5).setDepth(100));
+          const bg = this.hud(this.add.image(0, 0, b === "ping" ? "bell_on" : "btn_round").setDepth(99).setAlpha(0.8));
+          const t = this.hud(this.add.text(0, 0, glyph[b], { fontFamily: SB.FONT, fontSize: "40px", fontStyle: "700", color: INK }).setOrigin(0.5).setDepth(100));
           this.btnS[b] = [bg, t];
         }
         const [bg, t] = this.btnS[b], show = inp.showButtons;
@@ -174,70 +211,86 @@
       }
     }
 
-    showStart() {
-      const def = this.w.def, lines = [
-        [`${this.levelIdx + 1}. ${def.name}`, 60, "#f6c445"],
-        [SB.AREAS[def.area], 28, "#3fc5b2"],
-        [this.intro(), 28, "#fff3dc"],
-      ];
-      if (def.tip) lines.push([def.tip, 26, "#ff9fd0"]);
-      lines.push([SB.SCHEME_LABEL[this.input2.scheme], 22, "#c9c2dc"], ["tap or press any key to start", 28, "#ff6fb5"]);
-      this.makeOverlay(lines, [], () => { this.started = true; });
+    pingHow() {
+      const s = this.input2.scheme;
+      return s === "keys" ? (this.input2.showButtons ? "tap the bell to ping" : "press Space to ping") : s === "tap" ? "hold to ping" : "tap to ping";
     }
 
-    intro() {
-      const names = this.w.friends.map((f) => f.name);
-      const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-      return `Find ${who} and lead the way home to the nest.`;
+    showStart() {
+      const def = this.w.def, touch = SB.touch(), lines = [
+        [`${this.levelIdx + 1}. ${def.name}`, 52, "#f6c445"],
+        [SB.AREAS[def.area], 26, "#1f7f72"],
+      ];
+      if (def.tip) lines.push([def.tip, 26, INK]);
+      if (this.levelIdx === 0) lines.push([`${SB.SCHEME_LABEL[this.input2.scheme]}`, 22, "#5d566e"]);
+      lines.push([touch ? "tap to start" : "press any key to start", 26, "#c2367e"]);
+      this.makeOverlay(lines, [], () => { this.started = true; this.cameras.main.fadeIn(SB.calm() ? 0 : 250, 28, 31, 58); if (this.levelIdx === 0) this.showHint(); });
     }
 
     showClear(stars) {
       const w = this.w, i = this.levelIdx, last = i >= SB.LEVELS.length - 1, story = AREA_END[i];
       SB.save.setStars(i, stars);
+      SB.save.setGems(i, w.gems.filter((g) => g.got).length);
       SB.audio.play("clear");
       const next = () => (story ? this.scene.start("Story", { story, next: last ? ["Select"] : ["Play", { level: i + 1 }] }) : this.scene.restart({ level: i + 1 }));
-      const buttons = [];
-      buttons.push([last ? "The end" : "Next", next]);
-      buttons.push(["Again", () => this.restart()], ["Levels", () => this.scene.start("Select")]);
+      const got = w.gems.filter((g) => g.got).length;
       this.makeOverlay([
-        [last ? "Everyone is home!" : "Home safe!", 64, "#f6c445"],
+        [last ? "Everyone is home!" : "Home safe!", 56, "#f6c445"],
         [{ stars }, 64],
-        [`pings used ${w.pingsUsed} (goal ${w.def.target})   bumps ${w.bumps}`, 26, "#fff3dc"],
-      ], buttons);
+        [{ check: true, text: "everyone home" }],
+        [{ check: got === w.gems.length, text: `gems found ${got}/${w.gems.length}` }],
+        [{ check: w.bumps === 0, text: w.bumps ? `bumps ${w.bumps}` : "no bumps" }],
+      ], [[last ? "The end" : "Next", next], ["Again", () => this.restart()], ["Levels", () => this.scene.start("Select")]]);
     }
 
-    // centred stack of text lines (or a star row) plus a row of buttons; with no buttons, any tap/key closes it
+    // a centred card: text lines, a star row, check rows, and a row (or column, when narrow) of buttons;
+    // with no buttons any tap or key closes it. Text wraps to the screen and is never smaller than 18 px.
     makeOverlay(lines, buttons, onClose) {
+      const tk = SB.textK();
       const objs = [this.add.rectangle(0, 0, 10, 10, 0x141224, 0.72).setOrigin(0).setDepth(200).setInteractive()];
       const card = SB.panel(this).setDepth(200.5);
-      for (const [text, size, color] of lines) {
-        if (text.stars !== undefined) {
-          const row = this.add.container(0, 0, [0, 1, 2].map((k) => { const im = this.add.image((k - 1) * 70, 0, k < text.stars ? "star_on" : "star_off"); return im.setScale(60 / im.height); })).setSize(200, size).setDepth(201);
-          row.list.forEach((im, k) => { im.setScale(0); this.tweens.add({ targets: im, scale: 60 / im.height, delay: 250 + k * 220, duration: 380, ease: "Back.easeOut" }); });
+      const texts = [];
+      for (const [item, size, color] of lines) {
+        if (item.stars !== undefined) {
+          const row = this.add.container(0, 0, [0, 1, 2].map((k) => { const im = this.add.image((k - 1) * 70, 0, k < item.stars ? "star_on" : "star_off"); return im.setScale(60 / im.height); })).setSize(210, 70).setDepth(201);
+          row.list.forEach((im, k) => { const s1 = im.scale; im.setScale(0); this.tweens.add({ targets: im, scale: s1, delay: 300 + k * 260, duration: 420, ease: "Back.easeOut", onStart: () => k < item.stars && this.burst(im) }); });
           objs.push(row);
-        } else objs.push(this.add.text(0, 0, text, { fontFamily: SB.FONT, fontSize: `${size}px`, fontStyle: "700", color, stroke: "#1d1622", strokeThickness: size > 40 ? 8 : 5, align: "center", wordWrap: { width: 600 } }).setOrigin(0.5).setDepth(201));
+        } else if (item.check !== undefined) {
+          const st = this.add.image(-12, 0, item.check ? "star_on" : "star_off"), t = this.add.text(12, 0, item.text, { fontFamily: SB.FONT, fontSize: `${Math.round(26 * tk)}px`, fontStyle: "700", color: INK }).setOrigin(0, 0.5);
+          st.setScale(30 / st.height).setX(-t.width / 2 - 8);
+          t.setX(-t.width / 2 + 14);
+          objs.push(this.add.container(0, 0, [st, t]).setSize(t.width + 50, 38).setDepth(201));
+        } else {
+          // headings keep their colour and ink outline; smaller text on the cream card is plain dark ink
+          const big = size > 40;
+          const t = this.add.text(0, 0, item, { fontFamily: SB.FONT, fontSize: `${Math.round(size * tk)}px`, fontStyle: "700", color, stroke: INK, strokeThickness: big ? 8 : 0, align: "center", wordWrap: { width: 600 } }).setOrigin(0.5).setDepth(201);
+          t.baseSize = size * tk; texts.push(t); objs.push(t);
+        }
       }
-      const btns = buttons.map(([label, fn]) => SB.button(this, label, () => { close(); fn(); }, { size: 30, minW: 140 }).setDepth(202));
+      const btns = buttons.map(([label, fn]) => SB.button(this, label, () => { close(); fn(); }, { size: 30, minW: 150 }).setDepth(202));
       [...objs, card, ...btns].forEach((o) => this.hud(o));
       const ov = this.overlay = {
         layout: () => {
-          const W = this.scale.width, H = this.scale.height, s = Math.min(1, W / 700, H / 560);
+          const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H);
           objs[0].setSize(W, H);
-          const items = objs.slice(1), hs = items.map((o) => (o.setScale?.(s), (o.displayHeight || o.height * s) + 14 * s));
-          const bh = btns.length ? 90 * s : 0, total = hs.reduce((a, b) => a + b, 0) + bh;
-          let y = H / 2 - total / 2;
+          // shrink the card to fit, but never text below 18 px: narrow screens wrap instead
+          const s = Math.max(Math.min(u, (H - 40) / 640, (W - 32) / 560), 18 / 22);
+          for (const t of texts) t.setWordWrapWidth(Math.max(200, (W - 72) / s));
+          const items = objs.slice(1), hs = items.map((o) => (o.setScale(s), (o.displayHeight || o.height * s) + 12 * s));
+          const col = btns.length && btns.length * 175 * s > W - 40, bh = !btns.length ? 0 : col ? btns.length * 66 * s + 10 : 90 * s;
+          const total = hs.reduce((a, b) => a + b, 0) + bh;
+          let y = Math.max(20, H / 2 - total / 2);
           items.forEach((o, i) => { o.setPosition(W / 2, y + hs[i] / 2); y += hs[i]; });
-          const gap = 165 * s;
-          btns.forEach((b, i) => b.setScale(s).setPosition(W / 2 + (i - (btns.length - 1) / 2) * gap, y + bh / 2));
-          const cw = Math.min(W - 16, Math.max(...items.map((o) => o.displayWidth || o.width * s), btns.length * gap) + 70 * s);
-          card.fit(cw, total + 50 * s);
-          card.setPosition(W / 2, H / 2);
+          btns.forEach((b, i) => b.setScale(Math.max(s, 0.9)).setPosition(col ? W / 2 : W / 2 + (i - (btns.length - 1) / 2) * 175 * s, col ? y + 36 * s + i * 66 * s : y + bh / 2));
+          const cw = Math.min(W - 12, Math.max(...items.map((o) => o.displayWidth || o.width * s), col ? 200 * s : btns.length * 175 * s) + 64 * s);
+          card.fit(cw, total + 44 * s);
+          card.setPosition(W / 2, Math.max(20, H / 2 - total / 2) + total / 2);
         },
       };
       ov.layout();
       const close = () => {
         if (this.overlay !== ov) return;
-        SB.audio.init();
+        SB.audio.init(); SB.audio.music();
         [...objs, card, ...btns].forEach((o) => o.destroy());
         this.overlay = null;
         this.input.off("pointerdown", anyClose);
@@ -249,7 +302,7 @@
         if (!buttons.length) return close();
         if (e.key === "Enter" || e.key === " ") { close(); buttons[0][1](); }
       };
-      this.time.delayedCall(buttons.length ? 600 : 0, () => { this.input.on("pointerdown", anyClose); this.input.keyboard.on("keydown", keyClose); });
+      this.time.delayedCall(buttons.length ? 600 : 150, () => { this.input.on("pointerdown", anyClose); this.input.keyboard.on("keydown", keyClose); });
     }
 
     restart() { this.scene.restart({ level: this.levelIdx, started: true }); }
@@ -270,32 +323,117 @@
       this.draw(delta / 1000);
     }
 
+    shake(ms, k) { if (!SB.calm()) this.cameras.main.shake(ms, k); }
+    squash(x, y, ms = 140) {
+      this.tweens.killTweensOf(this.sq);
+      this.sq.x = x; this.sq.y = y;
+      this.tweens.add({ targets: this.sq, x: 1, y: 1, duration: ms, ease: "Back.easeOut" });
+    }
+    burst(o, n = 10) { const m = o.getWorldTransformMatrix?.(); if (m && this.ui) this.uiSparks(m.tx, m.ty, n); }
+    // sparkles on the HUD layer (screen coordinates)
+    uiSparks(x, y, n) {
+      if (!this.hudSparks) this.hudSparks = this.hud(this.add.particles(0, 0, "dot", { lifespan: 600, speed: { min: 80, max: 220 }, scale: { start: 0.5, end: 0 }, tint: [0xf6c445, 0xfff3dc], blendMode: "ADD", emitting: false }).setDepth(300));
+      this.hudSparks.explode(SB.calm() ? Math.ceil(n / 3) : n, x, y);
+    }
+    fx(emitter, n, x, y) { this.worldObj(emitter); emitter.explode(SB.calm() ? Math.ceil(n / 3) : n, x, y); }
+
     handleEvents() {
-      const w = this.w;
+      const w = this.w, T = SB.C.T;
       for (const e of w.events.splice(0)) {
         if (SOUNDS.includes(e.type)) SB.audio.play(e.type);
-        if (e.type === "flap") this.flapT = 0.28;
-        if (e.type === "ping") this.pingT = 0.4;
-        if (e.type === "found") { this.pop("!", e.x, e.y - 40, "#f6c445"); SB.audio.squeak(w.friends.find((f) => f.id === e.id).kind); }
-        if (e.type === "join" || e.type === "home" || e.type === "mushroom") this.happy(e);
-        if (e.type === "spider" && w.t - (this.eekT ?? -9) > 1) { this.eekT = w.t; this.pop("eek!", w.bat.x, w.bat.y - 34, "#ff6fb5"); SB.audio.squeak("pip"); this.scaredT = 0.8; }
-        if (e.type === "bump") { this.pop("eek!", e.x, e.y - 30, "#ff6fb5"); SB.audio.squeak("pip"); this.cameras.main.shake(140, 0.005); }
-        if (e.type === "douse") this.pop("drip!", e.x, e.y - 30, "#3fc5b2");
-        if (e.type === "home") this.pop("home!", e.x, e.y - 40, "#3fc5b2");
-        if (e.type === "crash") this.cameras.main.shake(120, 0.004);
-        if (e.type === "dig") this.crumbs(e.x, e.y);
-        if (e.type === "dug") this.dug();
-        if (e.type === "bridge") { const b = this.w.bridges.findIndex((x) => x.x === e.x && x.y === e.y); this.bridgeS[b]?.setTexture("bridge_on"); this.pop("✿", e.x, e.y - 20, "#ff9fd0"); }
-        if (e.type === "clear") this.time.delayedCall(700, () => this.showClear(e.stars));
+        const f = e.id && w.friends.find((q) => q.id === e.id), fi = f ? w.friends.indexOf(f) : -1;
+        switch (e.type) {
+          case "flap": this.flapT = 0.28; this.fx(this.dust, 2, w.bat.x, w.bat.y + 14); this.squash(1.12, 0.88, 120); break;
+          case "ping":
+            this.pingT = 0.4; this.squash(0.85, 1.18, 200);
+            if (this.hint) { this.tweens.add({ targets: this.hint, alpha: 0, duration: 300, onComplete: () => { this.hint?.destroy(); this.hint = null; } }); }
+            break;
+          case "wall": this.squash(e.dx ? 0.7 : 1.25, e.dx ? 1.25 : 0.7, 180); this.fx(this.dust, 5, e.x + e.dx * 18, e.y + e.dy * 14); this.shake(90, 0.003); break;
+          case "land": this.fx(this.dust, 4, e.x, e.y); this.squash(1.2, 0.8, 160); break;
+          case "found": {
+            const s = this.friendS[fi];
+            s.setVisible(true).setAlpha(0);
+            this.tweens.add({ targets: s, alpha: 1, duration: 250 });
+            this.pop("!", e.x, e.y - 44, "#f6c445"); SB.audio.squeak(f.kind); this.fx(this.sparks, 10, e.x, e.y);
+            this.hintNear = false;
+            break;
+          }
+          case "sniff":
+            if (this.levelIdx < 5 || !this.sniffed) { this.pop("sniff…?", e.x, e.y - 40, "#c9c2dc", 22); this.showHint(); }
+            this.sniffed = true; SB.audio.squeak(f.kind, 0.35); break;
+          case "join": this.happy(e); for (let k = 0; k < 3; k++) this.time.delayedCall(k * 120, () => this.pop("♥", e.x + (k - 1) * 16, e.y - 30, "#ff6fb5", 26)); break;
+          case "home": this.happy(e); this.pop("home!", e.x, e.y - 40, "#3fc5b2"); this.fx(this.confetti, 24, w.L.nest.x, w.L.nest.y - T * 0.6); break;
+          case "mushroom": this.happy(e); this.pop("bells ring again!", e.x, e.y - 70, "#f6c445", 22); this.fx(this.sparks, 12, e.x, e.y - 30); this.bellPop(); break;
+          case "spider": if (w.t - (this.eekT ?? -9) > 1) { this.eekT = w.t; this.pop("eek!", w.bat.x, w.bat.y - 34, "#ff6fb5"); SB.audio.squeak("pip"); this.scaredT = 0.8; } break;
+          case "bump": this.bumped(e); break;
+          case "douse": this.pop("drip!", e.x, e.y - 30, "#3fc5b2"); break;
+          case "crash": this.shake(120, 0.004); this.fx(this.dust, 6, e.x, e.y); break;
+          case "dig": this.crumbs(e.x, e.y); break;
+          case "dug": this.dug(); break;
+          case "bridge": { const b = w.bridges.findIndex((x) => x.x === e.x && x.y === e.y); this.bridgeS[b]?.setTexture("bridge_on"); this.pop("✿", e.x, e.y - 20, "#ff9fd0"); this.fx(this.sparks, 8, e.x, e.y); break; }
+          case "gemseen": { const k = w.gems.findIndex((g) => g.x === e.x && g.y === e.y), im = this.gemS[k], s1 = im.scale; im.setVisible(true).setScale(0); this.tweens.add({ targets: im, scale: s1, duration: 380, ease: "Back.easeOut" }); this.fx(this.sparks, 6, e.x, e.y); break; }
+          case "gem": this.gemGot(e); break;
+          case "secret": {
+            const k = w.secrets.findIndex((s) => s.x === e.x && s.y === e.y);
+            this.tweens.add({ targets: this.secretS[k], alpha: 0.18, duration: 700 });
+            this.pop("secret!", e.x, e.y - 30, "#bfeaff", 24); this.fx(this.dust, 10, e.x, e.y);
+            break;
+          }
+          case "empty":
+            this.pop(`no pings! wait ${Math.ceil(e.wait)}s`, w.bat.x, w.bat.y - 44, "#c9c2dc", 22); this.scaredT = 0.6;
+            this.tweens.add({ targets: this.bellIcon, angle: { from: -18, to: 18 }, duration: 70, yoyo: true, repeat: 3, onComplete: () => this.bellIcon.setAngle(0) });
+            break;
+          case "recharge": this.bellPop(); break;
+          case "clear": this.fx(this.confetti, 50, w.L.nest.x, w.L.nest.y - T); this.time.delayedCall(900, () => this.showClear(e.stars)); break;
+        }
       }
       this.refreshHud();
+    }
+
+    // first levels: a little hint under Pip until he pings
+    showHint() {
+      if (this.hint) return;
+      this.hint = this.worldObj(this.add.text(0, 0, this.pingHow(), { fontFamily: SB.FONT, fontSize: `${Math.round(24 * SB.textK())}px`, fontStyle: "700", color: "#fff3dc", stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(45));
+      this.time.delayedCall(5000, () => { if (this.hint) this.tweens.add({ targets: this.hint, alpha: 0, duration: 400, onComplete: () => { this.hint?.destroy(); this.hint = null; } }); });
+    }
+
+    bellPop() { this.tweens.add({ targets: this.bellIcon, scale: { from: this.bellIcon.scale * 1.35, to: this.bellIcon.scale }, duration: 260, ease: "Back.easeOut" }); }
+
+    gemGot(e) {
+      const k = this.w.gems.findIndex((g) => g.x === e.x && g.y === e.y), im = this.gemS[k];
+      SB.audio.gem(e.n);
+      this.fx(this.sparks, 16, e.x, e.y);
+      this.pop(["one!", "two!", "three!"][e.n - 1] || "gem!", e.x, e.y - 34, "#bfeaff", 24);
+      this.tweens.add({ targets: im, y: e.y - 40, scale: im.scale * 1.4, alpha: 0, duration: 450, ease: "Quad.easeOut", onComplete: () => im.setVisible(false) });
+      this.tweens.add({ targets: this.gemIcon, scale: { from: this.gemIcon.scale * 1.5, to: this.gemIcon.scale }, duration: 300, ease: "Back.easeOut" });
+      this.uiSparks(this.gemIcon.x, this.gemIcon.y, 8);
+    }
+
+    // a bump: flash, shake, Pip fades back to the last lit mushroom, and the last friend runs back home crying
+    bumped(e) {
+      const w = this.w;
+      this.pop("eek!", e.x, e.y - 30, "#ff6fb5"); SB.audio.squeak("pip");
+      this.shake(220, 0.008);
+      if (!SB.calm()) this.cameras.main.flash(160, 255, 111, 181, true);
+      this.scaredT = 1;
+      if (e.friend) {
+        const i = w.friends.findIndex((f) => f.id === e.friend), f = w.friends[i], s = this.friendS[i];
+        const ghost = this.worldObj(this.add.image(e.fx, e.fy + SB.C.F_HH, s.texture.key).setOrigin(0.5, 1).setScale(s.scaleX, s.scaleY).setDepth(25).setFlipX(e.fx < f.ox));
+        const q = this.worldObj(this.add.text(e.fx, e.fy - 30, "?!", { fontFamily: SB.FONT, fontSize: "28px", fontStyle: "700", color: "#ff9fd0", stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(41));
+        s.setAlpha(0);
+        const ms = Math.min(1400, 300 + Math.hypot(f.ox - e.fx, f.oy - e.fy) * 1.2);
+        this.tweens.add({ targets: [ghost, q], x: f.ox, duration: ms, ease: "Sine.easeInOut" });
+        this.tweens.add({ targets: ghost, y: f.oy + SB.C.F_HH, duration: ms, ease: "Sine.easeInOut" });
+        this.tweens.add({ targets: q, y: f.oy - 30, duration: ms, ease: "Sine.easeInOut", onComplete: () => { ghost.destroy(); q.destroy(); s.setAlpha(1); } });
+        this.tweens.add({ targets: this.friendIcons[i], alpha: 0.15, duration: 120, yoyo: true, repeat: 4 });
+      }
     }
 
     // happy wiggle: a joined friend, a friend home, a lit mushroom
     happy(e) {
       this.happyT = 0.7;
       const i = this.w.friends.findIndex((f) => f.id === e.id);
-      if (i >= 0) this.tweens.add({ targets: this.friendS[i], y: "-=14", duration: 140, yoyo: true, repeat: 1, ease: "Quad.easeOut" });
+      if (i >= 0) this.tweens.add({ targets: this.friendS[i], y: "-=16", duration: 140, yoyo: true, repeat: 1, ease: "Quad.easeOut" });
     }
 
     crumbs(x, y) {
@@ -308,17 +446,17 @@
     dug() {
       for (const [i, img] of this.dirtS) if (this.w.solid[i] === 0 && img.visible) {
         img.visible = false;
-        this.crumbs(img.x, img.y);
+        this.crumbs(img.x + 44, img.y + 44);
       }
     }
 
-    pop(text, x, y, color) {
-      const t = this.worldObj(this.add.text(x, y, text, { fontFamily: SB.FONT, fontSize: "30px", fontStyle: "700", color, stroke: "#1d1622", strokeThickness: 6 }).setOrigin(0.5).setDepth(40));
-      this.tweens.add({ targets: t, y: y - 40, alpha: 0, duration: 1100, ease: "Cubic.easeOut", onComplete: () => t.destroy() });
+    pop(text, x, y, color, size = 30) {
+      const t = this.worldObj(this.add.text(x, y, text, { fontFamily: SB.FONT, fontSize: `${Math.round(size * SB.textK())}px`, fontStyle: "700", color, stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(40));
+      this.tweens.add({ targets: t, y: y - 40, alpha: 0, duration: 1200, ease: "Cubic.easeOut", onComplete: () => t.destroy() });
     }
 
     draw(dt) {
-      const w = this.w, b = w.bat, cam = this.cameras.main, T = SB.C.T, now = this.time.now;
+      const w = this.w, b = w.bat, cam = this.cameras.main, T = SB.C.T, now = this.time.now, calm = SB.calm();
       const lights = w.lights();
       const lit = lights.some((l) => l.r > 120 && l.a > 0.3 && Math.hypot(l.x - b.x, l.y - b.y) < l.r * 0.7);
       // Pip: flap frames, tilt with speed; scared (wrapped in his wings, shivering, a sweat drop) when it is dark
@@ -329,17 +467,21 @@
       const scared = this.scaredT > 0 || (!lit && still && this.started);
       const frame = flapping ? ["pip_up", "pip_mid", "pip_down", "pip_mid"][Math.floor(now / 70) % 4] : b.vy > 120 ? "pip_up" : "pip_mid";
       const tex = this.pingT > 0 ? "pip_ping" : this.happyT > 0 ? "pip_happy" : scared ? "pip_scared" : frame;
-      if (this.bat.texture.key !== tex) SB.fit(this.bat.setTexture(tex), tex);
-      const shake = scared ? 2.2 : lit ? 0 : 0.9;
+      if (this.bat.texture.key !== tex) this.bat.setTexture(tex);
+      SB.fit(this.bat, tex);
+      this.bat.setScale(this.bat.scaleX * this.sq.x, this.bat.scaleY * this.sq.y);
+      const shake = calm ? 0 : scared ? 2 : lit ? 0 : 0.8;
       this.bat.setPosition(b.x + (Math.random() - 0.5) * shake, b.y + (Math.random() - 0.5) * shake);
-      this.bat.setRotation(this.happyT > 0 ? Math.sin(now / 45) * 0.16 : Phaser.Math.Clamp(b.vx / 1600, -0.15, 0.15));
+      this.bat.setRotation(this.happyT > 0 && !calm ? Math.sin(now / 45) * 0.16 : Phaser.Math.Clamp(b.vx / 1600, -0.15, 0.15));
       this.bat.setFlipX(b.face < 0 && tex !== "pip_scared");
       this.bat.setAlpha(b.invuln > 0 && Math.floor(now / 90) % 2 ? 0.4 : 1);
       this.halo.setPosition(b.x, b.y);
+      this.hint?.setPosition(b.x, b.y + 52);
 
       // friends: each kind moves a little differently; "?" when waiting at something only another friend can pass
       const nest = w.L.nest;
       let homeK = 0;
+      const homeN = w.friends.filter((f) => f.state === "home").length;
       w.friends.forEach((f, i) => {
         const s = this.friendS[i], gait = SB.KINDS[f.kind].gait, moving = f.state === "line" && Math.abs(f.vx) > 10;
         let dy = 0, sx = 1, ang = 0;
@@ -349,31 +491,41 @@
         else if (moving && gait === "hop") dy = -Math.abs(Math.sin(now / 150)) * 10;
         else if (moving && gait === "crawl") dy = Math.sin(now / 40) * 1.5;
         else if (moving && gait === "slide") sx = 1 + Math.sin(now / 120) * 0.08;
-        if (f.wait === "wet") ang = Math.sin(now / 30) * 4;
+        if (f.wait === "wet" && !calm) ang = Math.sin(now / 30) * 4;
         const k = SB.ART[`f_${f.kind}`].h / s.height;
-        if (f.state === "home") s.setPosition(nest.x - 36 + (homeK++ % 5) * 18, nest.y - 10 - (gait === "fly" ? 26 : 0) + Math.sin(now / 200 + i) * 2).setScale(k * 0.85);
-        else s.setPosition(f.x, f.y + SB.C.F_HH + dy).setScale(k * sx, k);
+        // at the nest the friends sit in a row (two rows when there are many), never on top of each other
+        if (f.state === "home") {
+          const per = homeN > 3 ? 3 : homeN, row = Math.floor(homeK / per), col = homeK % per, n = Math.min(per, homeN - row * per);
+          homeK++;
+          s.setPosition(nest.x + (col - (n - 1) / 2) * 36, nest.y - 8 - row * 26 - (gait === "fly" ? 24 : 0) + Math.sin(now / 200 + i) * 2).setScale(k * 0.8);
+          s.setDepth(25 - row * 0.1);
+        } else { s.setPosition(f.x, f.y + SB.C.F_HH + dy).setScale(k * sx, k); s.setDepth(f.found ? 25 : 5); }
         s.setAngle(ang);
         if (Math.abs(f.vx) > 5) s.setFlipX((f.vx < 0) !== !!SB.FACES_LEFT[f.kind]);
-        s.setDepth(f.found ? 25 : 5);
         const q = this.bubbles[i], waiting = f.state === "line" && f.wait && f.wait !== "wall";
         q.setVisible(waiting).setPosition(f.x, f.y - 34 - Math.abs(Math.sin(now / 250)) * 6).setText(f.wait === "wet" ? "eek" : "?");
       });
       this.mush.forEach((s, i) => s.setTexture(w.mushrooms[i].lit ? "mush_on" : "mush_off"));
+      w.gems.forEach((g, i) => { if (!g.got) this.gemS[i].setY(g.y + Math.sin(now / 300 + i) * 3); });
 
-      // hazards
+      // hazards always move a little: stalactites sway, spiders swing, drops wobble
       w.stal.forEach((s, i) => {
         const img = this.stalS[i];
         img.setVisible(s.state !== "gone");
-        img.setPosition(s.x + (s.state === "shake" ? Math.sin(now / 25) * 2.5 : 0), s.y - 4);
+        img.setPosition(s.x + (s.state === "shake" ? Math.sin(now / 25) * 2.5 : 0), s.y - 4).setAngle(s.state === "hang" ? Math.sin(now / 500 + i) * 3 : 0);
       });
+      const tg = this.threadG.clear().lineStyle(2, 0xe8e2f0, 0.8);
       w.spiders.forEach((s, i) => {
         this.spiderS[i].setPosition(s.x, s.y).setAngle(Math.sin(now / 300 + i) * 6);
-        this.threads[i].setDisplaySize(6, Math.max(4, s.y - s.top - 4));
+        tg.lineBetween(s.x, s.top - 6, s.x, s.y - 10);
       });
-      while (this.dropS.length < w.drops.length) this.dropS.push(SB.fit(this.add.image(0, 0, "drop").setDepth(8)));
+      this.dripS.forEach((d, i) => d.setScale(SB.fit(d).scaleX * (1 + Math.sin(now / 260 + i) * 0.08)));
+      while (this.dropS.length < w.drops.length) {
+        const d = SB.fit(this.add.image(0, 0, "drop").setDepth(8));
+        d.preFX?.addGlow(DANGER, 3, 0, false, 0.1, 6);
+        this.dropS.push(this.worldObj(d));
+      }
       this.dropS.forEach((d, i) => { const o = w.drops[i]; d.setVisible(!!o); if (o) d.setPosition(o.x, o.y); });
-      this.ui.ignore(this.dropS);
       w.fireflies.forEach((f, i) => this.flyS[i].setPosition(f.x, f.y).setAlpha(0.75 + Math.sin(now / 120 + i) * 0.25));
 
       // darkness

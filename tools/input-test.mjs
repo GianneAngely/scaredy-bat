@@ -29,7 +29,7 @@ try {
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (expr) => (await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true })).result.result.value;
-  const KEYS = { ArrowRight: 39, ArrowUp: 38, " ": 32 };
+  const KEYS = { ArrowRight: 39, ArrowUp: 38, " ": 32, Escape: 27 };
   const key = async (k, type) => send("Input.dispatchKeyEvent", { type, key: k, code: k === " " ? "Space" : k, windowsVirtualKeyCode: KEYS[k], nativeVirtualKeyCode: KEYS[k] });
   const tapKey = async (k) => { await key(k, "keyDown"); await sleep(40); await key(k, "keyUp"); };
   const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
@@ -39,6 +39,9 @@ try {
   const scheme = async (s) => { await ev(`SB.saveScheme('${s}'); SB.play.restart()`); await sleep(1500); };
 
   await send("Runtime.enable");
+  // headless pages can report themselves hidden, which pauses the game loop: keep this one focused and visible
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await send("Page.bringToFront");
   await send("Page.navigate", { url });
   await sleep(2500);
 
@@ -84,13 +87,30 @@ try {
   check("story: four taps go through the intro and mark it seen", st.seen && st.scene.includes("Title"), st);
   await send("Page.navigate", { url: base + "&scene=Settings" });
   await sleep(2500);
-  const pos = async (expr) => ev(`(()=>{const s=SB.game.scene.getScene('Settings'),b=${expr}.getBounds();return JSON.stringify([b.centerX,b.centerY])})()`).then(JSON.parse);
-  let [x, y] = await pos("s.schemeBtns[2]");
+  const pos = async (expr) => ev(`(()=>{const s=SB.game.scene.getScene('Settings'),b=${expr}.getBounds();return JSON.stringify([b.centerX,b.centerY,b.left,b.width])})()`).then(JSON.parse);
+  let [x, y] = await pos("s.rowsDef[2].ctl[2]");
   await click(x, y); await sleep(200);
-  [x, y] = await pos("s.sndBtn");
+  const m = await pos("s.rowsDef[0].ctl[0].list[0]");
+  await click(m[2] + 1, m[1]); await sleep(200);
+  [x, y] = await pos("s.rowsDef[3].ctl[1]");
   await click(x, y); await sleep(200);
-  const set = await ev("JSON.stringify({scheme:localStorage.getItem('scaredybat.scheme'),mute:localStorage.getItem('scaredybat.mute')})").then(JSON.parse);
-  check("settings: Drag and the sound button change the saved settings", set.scheme === "drag" && set.mute === "1", set);
+  const set = await ev("JSON.stringify({scheme:localStorage.getItem('scaredybat.scheme'),prefs:JSON.parse(localStorage.getItem('scaredybat.prefs'))})").then(JSON.parse);
+  check("settings: Drag, music slider to 0 and reduced motion are saved", set.scheme === "drag" && set.prefs.music === 0 && set.prefs.motion === "reduced", set);
+
+  // pause: Esc pauses, Leave asks first, Stay goes back, Resume plays on
+  await send("Page.navigate", { url: base + "&go&level=0" });
+  await sleep(2500);
+  await key("Escape", "keyDown"); await key("Escape", "keyUp"); await sleep(400);
+  const scenes = () => ev("JSON.stringify(SB.game.scene.getScenes(true).map(s=>s.scene.key))").then(JSON.parse);
+  const p1 = await scenes();
+  const bpos = async (scene, expr) => ev(`(()=>{const s=SB.game.scene.getScene('${scene}'),b=${expr};return JSON.stringify([b.x,b.y-s.cameras.main.scrollY])})()`).then(JSON.parse);
+  [x, y] = await bpos("Pause", "s.btns[3]"); await click(x, y); await sleep(400);
+  const p2 = await scenes();
+  [x, y] = await bpos("Confirm", "s.no"); await click(x, y); await sleep(400);
+  const p3 = await scenes();
+  [x, y] = await bpos("Pause", "s.btns[0]"); await click(x, y); await sleep(400);
+  const p4 = await ev("JSON.stringify({paused:SB.game.scene.isPaused('Play'),active:SB.game.scene.isActive('Play')})").then(JSON.parse);
+  check("pause: Esc pauses, Leave asks, Stay returns, Resume plays", p1.includes("Pause") && p2.includes("Confirm") && !p3.includes("Confirm") && p3.includes("Pause") && p4.active && !p4.paused, { p1, p2, p3, p4 });
   ws.close();
 } finally {
   chrome.kill();

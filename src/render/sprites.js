@@ -7,7 +7,7 @@
 
   SB.ART = {
     // Pip: one sheet, one scale for every pose (set from pip_mid's width)
-    pip_up: {}, pip_mid: { w: 104 }, pip_down: {}, pip_ping: {}, pip_scared: {}, pip_happy: {},
+    pip_up: {}, pip_mid: { w: 66 }, pip_down: {}, pip_ping: {}, pip_scared: {}, pip_happy: {},
     // friends, facing right, feet at the bottom edge
     f_moley: { h: 46 }, f_ribbit: { h: 40 }, f_tiny: { h: 30 }, f_shelly: { h: 38 }, f_dusty: { h: 46 },
     // props and hazards
@@ -19,12 +19,12 @@
     btn: {}, btn_cream: {}, btn_round: {}, panel: {}, cell: {}, cell_lock: {}, icon_gear: {}, icon_sound: {}, icon_mute: {},
     // cave pieces, per area 0-3
     bg_0: {}, bg_1: {}, bg_2: {}, bg_3: {}, rock_0: {}, rock_1: {}, rock_2: {}, rock_3: {},
-    d_moss: { w: 56 }, d_mossdrip: { w: 52 }, d_stalagmite: { h: 70 }, d_crystal: { h: 52 }, d_shroom: { h: 40 }, d_cobweb: { w: 70 },
+    d_moss: { w: 56 }, d_mossdrip: { w: 52 }, d_stalagmite: { h: 70 }, d_crystal: { h: 40 }, d_shroom: { h: 40 }, d_cobweb: { w: 70 },
     title: {}, title_tall: {},
   };
   // friends drawn facing left in the Flow sheet (the rest face the viewer or right)
   SB.FACES_LEFT = { moley: true, shelly: true };
-  // story panels: 4 + 3 + 3 + 3 + 4 wordless doodle panels (see src/scenes/story.js)
+  // story panels: 4 + 3 + 3 + 3 + 4 wordless doodle panels (shown by the Story scene in src/scenes/menu.js)
   SB.STORIES = {
     intro: ["st_intro_1", "st_intro_2", "st_intro_3", "st_intro_4"],
     area1: ["st_a1_1", "st_a1_2", "st_a1_3"],
@@ -71,6 +71,11 @@
     g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.55, "rgba(255,255,255,.9)"); g.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
     t.refresh();
+    // particle shapes for dust, sparkles and confetti (effects, not art)
+    const dot = scene.textures.createCanvas("dot", 16, 16), dc = dot.getContext();
+    dc.fillStyle = "#fff"; dc.beginPath(); dc.arc(8, 8, 7, 0, Math.PI * 2); dc.fill(); dot.refresh();
+    const chip = scene.textures.createCanvas("chip", 10, 6), cc = chip.getContext();
+    cc.fillStyle = "#fff"; cc.fillRect(0, 0, 10, 6); chip.refresh();
   };
 
   SB.has = (scene, key) => scene.textures.exists(key) && key !== "__MISSING";

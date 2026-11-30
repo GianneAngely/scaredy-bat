@@ -35,6 +35,7 @@ try {
     if (m.method === "Log.entryAdded" && m.params.entry.level === "error") console.log("LOG", m.params.entry.text, m.params.entry.url ?? "");
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true }); // headless: never "hidden" (that pauses the game)
   await send("Runtime.enable");
   await send("Log.enable");
   await send("Page.enable");

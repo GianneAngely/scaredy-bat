@@ -22,7 +22,7 @@ for key, p in files.items():
     im = im.convert("RGBA" if alpha else "RGB")
     s = sizes.get(key, {})
     if key.startswith("pip_") and pip_ref:
-        scale = 104 * K / pip_ref
+        scale = sizes["pip_mid"]["w"] * K / pip_ref
     elif "h" in s:
         scale = s["h"] * K / im.height
     elif "w" in s:
