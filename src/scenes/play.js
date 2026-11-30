@@ -290,8 +290,9 @@
           const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H), G = SB.GAP;
           objs[0].setSize(W, H);
           const items = objs.slice(1);
-          for (let s = Math.min(u, (W - 2 * G.m - 2 * G.s) / 520), k = 0; k < 6; k++, s = Math.max(0.9, s * 0.9)) {
-            s = Math.max(s, 0.9);
+          // text may shrink to 0.72 (26 px lines stay above 18 px); buttons never below 0.9 (finger size)
+          for (let s = Math.min(u, (W - 2 * G.m - 2 * G.s) / 520), k = 0; k < 8; k++, s = Math.max(0.72, s * 0.9)) {
+            s = Math.max(s, 0.72);
             for (const t of texts) t.setWordWrapWidth(Math.max(200, (W - 2 * G.m - 2 * G.s) / s));
             items.forEach((o) => o.setScale(s));
             btns.forEach((b) => b.setScale(Math.max(s, 0.9)));
@@ -299,7 +300,7 @@
             const bw = btns.reduce((a, b) => a + SB.box(b).width, 0) + G.s * (btns.length - 1);
             if (bw <= W - 2 * G.m - 2 * G.s) SB.row(btns, W / 2, y + SB.box(btns[0] || items[0]).height / 2);
             else SB.stack(btns, W / 2, y, G.s);
-            if (SB.bbox([...items, ...btns]).height + 2 * G.m <= H - 2 * G.s || s <= 0.9) break;
+            if (SB.bbox([...items, ...btns]).height + 2 * G.m <= H - 2 * G.s || s <= 0.72) break;
           }
           SB.centerOn([...items, ...btns], W / 2, H / 2);
           this.cardCheck = SB.wrap("card", card, [...items, ...btns]);

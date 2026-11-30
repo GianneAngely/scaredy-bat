@@ -382,6 +382,12 @@
       const items = [this.head, ...this.btns, this.hint].filter((o) => o.visible);
       items.forEach((o) => o.setScale(u));
       SB.stack(items, 0, 0, items.map((o, i) => (i === 0 || i === this.btns.length ? G.m : G.s)));
+      // short screens (phone landscape): the buttons go in two rows of two
+      if (SB.bbox(items).height + 2 * G.m > this.scale.height - 2 * G.s) {
+        let y = SB.box(this.head).bottom + G.m;
+        for (const pair of [this.btns.slice(0, 2), this.btns.slice(2)]) { const h = SB.box(pair[0]).height; SB.row(pair, 0, y + h / 2); y += h + G.s; }
+        if (this.hint.visible) this.hint.setPosition(0, y - G.s + G.m + this.hint.displayHeight / 2);
+      }
       this.wrapCard(items);
     }
   }
