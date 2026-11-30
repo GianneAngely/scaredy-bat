@@ -10,7 +10,7 @@ const expr = exprArg.startsWith("@") ? readFileSync(exprArg.slice(1), "utf8") : 
 const [width, height] = size.split("x").map(Number);
 // tests never make sound on the machine they run on: Chrome runs with --mute-audio and the game gets ?mute
 const url = query.startsWith("http") ? query : `file://${resolve(import.meta.dirname, "../index.html")}?mute${query ? `&${query}` : ""}`;
-const port = 9300 + Math.floor(Math.random() * 500);
+const port = 9300 + Math.floor(Math.random() * 6000); // wide range: run-all starts several at once
 const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", [
   "--headless=new", "--mute-audio", "--hide-scrollbars", "--allow-file-access-from-files", `--remote-debugging-port=${port}`,
   `--user-data-dir=${mkdtempSync(join(tmpdir(), "ct-"))}`, `--window-size=${width},${height}`, "about:blank",
@@ -19,7 +19,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 try {
   let page;
-  for (let i = 0; i < 50 && !page; i++) {
+  for (let i = 0; i < 100 && !page; i++) {
     try { page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page"); }
     catch { await sleep(200); }
   }
