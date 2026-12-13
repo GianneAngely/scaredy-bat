@@ -60,7 +60,7 @@
         const p = ((time / 2600 + k / 2) % 1), r = R * (1.05 + p * 1.6);
         [0xf6c445, 0xff6fb5, 0x3fc5b2].forEach((c, j) => { g.lineStyle(4, c, (1 - p) * 0.55); g.beginPath(); g.arc(cx, cy, r - j * 9, j + p * 3, j + p * 3 + 4.4); g.strokePath(); });
       }
-      const W = this.scale.width, H = this.scale.height;
+      const W = SB.vw(), H = SB.vh();
       this.flies.forEach((f, i) => {
         const p = f.getData("p"), t = time / 1000 * (calm ? 0.2 : 1);
         f.setPosition(W * (0.5 + 0.42 * Math.sin(t * 0.13 + p * 2.3)), H * (0.45 + 0.3 * Math.sin(t * 0.21 + p)) + Math.sin(t * 3 + p) * 6).setAlpha(0.6 + Math.sin(t * 5 + i) * 0.3);
@@ -69,8 +69,8 @@
     }
 
     layout() {
-      const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H);
-      this.cameras.main.setSize(W, H);
+      const W = SB.vw(), H = SB.vh(), u = SB.uiScale(W, H);
+      SB.cam(this.cameras.main);
       // the tall art only on phone-shaped portrait screens; tablets get the wide art (both keep Pip and friends)
       const key = W / H < 0.68 ? "title_tall" : "title", a = this.art = ART[key];
       this.bg.setTexture(key).setOrigin(0.5, 0);
@@ -122,6 +122,9 @@
       }));
       this.input.keyboard.on("keydown-ESC", () => this.scene.start("Title"));
       this.input.keyboard.on("keydown-ENTER", () => this.start(this.firstOpen()));
+      // the next cave to play breathes, so a returning player sees at once where they left off
+      const next = this.rows.flatMap((r) => r.cells)[this.firstOpen()];
+      if (!SB.calm() && next) this.tweens.add({ targets: next, angle: { from: -4, to: 4 }, duration: 700, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
       this.scale.on("resize", this.layout, this);
       this.events.once("shutdown", () => this.scale.off("resize", this.layout, this));
       this.layout();
@@ -148,7 +151,7 @@
         // a locked cave wiggles and says what opens it
         SB.audio.play("locked");
         this.tweens.add({ targets: c, angle: { from: -8, to: 8 }, duration: 60, yoyo: true, repeat: 3, onComplete: () => c.setAngle(0) });
-        this.msg.setText(`Finish cave ${i} first`).setPosition(this.scale.width / 2, Math.min(this.scale.height - 30, c.y + c.displayHeight * 0.75)).setAlpha(1);
+        this.msg.setText(`Finish cave ${i} first`).setPosition(SB.vw() / 2, Math.min(SB.vh() - 30, c.y + c.displayHeight * 0.75)).setAlpha(1);
         this.tweens.killTweensOf(this.msg);
         this.tweens.add({ targets: this.msg, alpha: 0, delay: 1400, duration: 400 });
       });
@@ -158,8 +161,8 @@
     start(i) { this.scene.start("Play", { level: i }); }
 
     layout() {
-      const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H);
-      this.cameras.main.setSize(W, H);
+      const W = SB.vw(), H = SB.vh(), u = SB.uiScale(W, H);
+      SB.cam(this.cameras.main);
       this.bg.setScale(Math.max(W / this.bg.width, H / this.bg.height)).setPosition(W / 2, H / 2);
       // header G.s from the edges: Back left, gems right, title centred (on its own line, G.xs lower, if it
       // does not fit between them). Below it the caves: one block per area (icon + name, G.xs, a row of 5 caves
@@ -209,8 +212,8 @@
       this.card = SB.panel(this);
       this.scrollMax = 0;
       this.input.on("wheel", (p, o, dx, dy) => this.scrollBy(dy));
-      this.input.on("pointerdown", (p, over) => { this.drag = over.length ? null : { y: p.y, s: this.cameras.main.scrollY }; });
-      this.input.on("pointermove", (p) => { if (this.drag && p.isDown) this.cameras.main.scrollY = Math.max(0, Math.min(this.scrollMax, this.drag.s - (p.y - this.drag.y))); });
+      this.input.on("pointerdown", (p, over) => { this.drag = over.length ? null : { y: SB.px(p).y, s: this.cameras.main.scrollY }; });
+      this.input.on("pointermove", (p) => { if (this.drag && p.isDown) this.cameras.main.scrollY = Math.max(0, Math.min(this.scrollMax, this.drag.s - (SB.px(p).y - this.drag.y))); });
       this.input.on("pointerup", () => (this.drag = null));
       this.scale.on("resize", this.layout, this);
       this.events.once("shutdown", () => this.scale.off("resize", this.layout, this));
@@ -221,12 +224,12 @@
     // centres the content on the screen and wraps the card around it (G.m padding on all sides); when it is taller
     // than the screen it starts G.s + G.m from the top and the card scrolls
     wrapCard(items) {
-      const W = this.scale.width, H = this.scale.height, G = SB.GAP;
-      this.cameras.main.setSize(W, H);
+      const W = SB.vw(), H = SB.vh(), G = SB.GAP;
+      SB.cam(this.cameras.main);
       this.dim.setSize(W, H);
       SB.centerOn(items, W / 2, H / 2);
       const b = SB.bbox(items);
-      if (b.height + 2 * G.m > H - 2 * G.s) items.forEach((o) => o.setY(o.y + G.s + G.m - b.y));
+      if (b.height + 2 * SB.CARD_PAD > H - 2 * G.s) items.forEach((o) => o.setY(o.y + G.s + SB.CARD_PAD - b.y));
       this.cardCheck = SB.wrap(this.scene.key, this.card, items);
       const cb = this.card.getBounds();
       this.scrollMax = Math.max(0, cb.bottom + G.s - H);
@@ -243,7 +246,7 @@
     init(data) { this.from = data?.from || "Title"; }
 
     create() {
-      this.cameras.main.setSize(this.scale.width, this.scale.height);
+      SB.cam(this.cameras.main);
       this.makeCard();
       this.build();
       this.key("ESC", () => this.done());
@@ -298,10 +301,10 @@
     // narrow cards: label above its controls (G.xs). Controls wrap into lines G.xs apart; rows are G.s apart, the
     // heading G.m above them. Short wide screens (phone landscape) get two columns G.l apart.
     layout() {
-      const W = this.scale.width, H = this.scale.height, G = SB.GAP;
-      const u = Math.max(0.9, Math.min(SB.uiScale(W, H), (H - 2 * G.s - 2 * G.m) / 560));
+      const W = SB.vw(), H = SB.vh(), G = SB.GAP;
+      const u = Math.max(0.9, Math.min(SB.uiScale(W, H), (H - 2 * G.s - 2 * SB.CARD_PAD) / 560));
       const twoCol = H < 560 && W > 700;
-      const colW = twoCol ? Math.min(440 * u, (W - 2 * G.s - 2 * G.m - G.l) / 2) : Math.min(W - 2 * G.s - 2 * G.m, 600 * u);
+      const colW = twoCol ? Math.min(440 * u, (W - 2 * G.s - 2 * SB.CARD_PAD - G.l) / 2) : Math.min(W - 2 * G.s - 2 * SB.CARD_PAD, 600 * u);
       const items = [this.head.setScale(u)];
       const col = (rows, x0, y, wide) => {
         const labelW = wide ? Math.max(...rows.filter((r) => r.t).map((r) => r.t.setScale(u).displayWidth)) : 0;
@@ -321,7 +324,7 @@
           for (const c of r.ctl) { const w = SB.box(c).width; if (lw + w > ctlW && lines.at(-1).length) { lines.push([]); lw = 0; } lines.at(-1).push(c); lw += w + G.xs; }
           const lh = Math.max(...r.ctl.map((c) => SB.box(c).height)), linesH = lines.length * lh + (lines.length - 1) * G.xs;
           let ly;
-          if (wide) { const bh = Math.max(r.t.displayHeight, linesH); r.t.setPosition(x0 + labelW / 2, y + bh / 2); ly = y + (bh - linesH) / 2; y += bh; }
+          if (wide) { const bh = Math.max(r.t.displayHeight, linesH); r.t.setOrigin(0, 0.5).setPosition(x0, y + bh / 2); ly = y + (bh - linesH) / 2; y += bh; }
           else { r.t.setPosition(cx, y + r.t.displayHeight / 2); ly = y + r.t.displayHeight + G.xs; y = ly + linesH; }
           lines.forEach((ln, i) => SB.row(ln, cx, ly + i * (lh + G.xs) + lh / 2, G.xs));
           items.push(r.t, ...r.ctl);
@@ -351,7 +354,7 @@
     init(data) { this.level = data?.level ?? 0; }
 
     create() {
-      this.cameras.main.setSize(this.scale.width, this.scale.height);
+      SB.cam(this.cameras.main);
       this.makeCard();
       this.head = txt(this, "Paused", 56, "#f6c445");
       this.btns = [
@@ -377,13 +380,13 @@
 
     // heading, G.m, four buttons G.s apart, G.m, the key hint (not on touch screens)
     layout() {
-      const u = SB.uiScale(this.scale.width, this.scale.height), G = SB.GAP;
+      const u = SB.uiScale(SB.vw(), SB.vh()), G = SB.GAP;
       this.hint.setVisible(!SB.touch());
       const items = [this.head, ...this.btns, this.hint].filter((o) => o.visible);
       items.forEach((o) => o.setScale(u));
       SB.stack(items, 0, 0, items.map((o, i) => (i === 0 || i === this.btns.length ? G.m : G.s)));
       // short screens (phone landscape): the buttons go in two rows of two
-      if (SB.bbox(items).height + 2 * G.m > this.scale.height - 2 * G.s) {
+      if (SB.bbox(items).height + 2 * SB.CARD_PAD > SB.vh() - 2 * G.s) {
         let y = SB.box(this.head).bottom + G.m;
         for (const pair of [this.btns.slice(0, 2), this.btns.slice(2)]) { const h = SB.box(pair[0]).height; SB.row(pair, 0, y + h / 2); y += h + G.s; }
         if (this.hint.visible) this.hint.setPosition(0, y - G.s + G.m + this.hint.displayHeight / 2);
@@ -397,7 +400,7 @@
     constructor() { super("Confirm"); }
     init(data) { this.d = data; }
     create() {
-      this.cameras.main.setSize(this.scale.width, this.scale.height);
+      SB.cam(this.cameras.main);
       this.makeCard();
       this.q = ink(this, this.d.text, 30);
       this.yes = SB.button(this, this.d.yes, () => { this.scene.stop(); this.d.onYes(); if (this.scene.isActive(this.d.from) || this.scene.isPaused(this.d.from)) this.scene.resume(this.d.from); }, { size: 30, minW: 150 });
@@ -408,11 +411,11 @@
     cancel() { this.scene.stop(); this.scene.resume(this.d.from); }
     // the question, G.m, then Stay / Leave side by side (G.s apart), or one under the other on narrow screens
     layout() {
-      const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H), G = SB.GAP;
-      this.q.setScale(u).setWordWrapWidth((Math.min(W, 560) - 2 * G.s - 2 * G.m) / u);
+      const W = SB.vw(), H = SB.vh(), u = SB.uiScale(W, H), G = SB.GAP;
+      this.q.setScale(u).setWordWrapWidth((Math.min(W, 560) - 2 * G.s - 2 * SB.CARD_PAD) / u);
       [this.no, this.yes].forEach((b) => b.setScale(u));
       const y = SB.stack([this.q], 0, 0, G.m), bw = SB.box(this.no).width + SB.box(this.yes).width + G.s;
-      if (bw <= W - 2 * G.s - 2 * G.m) SB.row([this.no, this.yes], 0, y + SB.box(this.no).height / 2);
+      if (bw <= W - 2 * G.s - 2 * SB.CARD_PAD) SB.row([this.no, this.yes], 0, y + SB.box(this.no).height / 2);
       else SB.stack([this.no, this.yes], 0, y, G.s);
       this.wrapCard([this.q, this.no, this.yes]);
     }
@@ -454,7 +457,7 @@
       this.shownAt = this.time.now;
       this.layout();
       // a slow push-in on every panel (not with reduce motion)
-      if (!SB.calm() && this.scale.height <= this.scale.width * 1.3) this.tweens.add({ targets: this.img, scale: this.img.scale * 1.05, duration: 6000, ease: "Sine.easeOut" });
+      if (!SB.calm() && SB.vh() <= SB.vw() * 1.3) this.tweens.add({ targets: this.img, scale: this.img.scale * 1.05, duration: 6000, ease: "Sine.easeOut" });
     }
 
     advance() {
@@ -472,8 +475,8 @@
     }
 
     layout() {
-      const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H);
-      this.cameras.main.setSize(W, H);
+      const W = SB.vw(), H = SB.vh(), u = SB.uiScale(W, H);
+      SB.cam(this.cameras.main);
       // bottom bar: Skip G.s from the right and bottom edges, the page dots centred on the same line, the hint
       // G.s from the left (on tall phones the hint sits G.s under the panel instead). The panel is as big as fits
       // with G.s around it and centred in the space above the bar.
@@ -501,7 +504,7 @@
   Story.prototype.spacing = function () {
     return [
       { name: "skip", kind: "edges", parts: [[this.skip, "r"], [this.skip, "b"]] },
-      { name: "panel", kind: "area", box: this.area, items: this.hint.visible && this.scale.height > this.scale.width * 1.3 ? [this.img, this.hint] : [this.img] },
+      { name: "panel", kind: "area", box: this.area, items: this.hint.visible && SB.vh() > SB.vw() * 1.3 ? [this.img, this.hint] : [this.img] },
     ];
   };
 

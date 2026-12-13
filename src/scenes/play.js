@@ -23,7 +23,7 @@
       const def = SB.LEVELS[this.levelIdx];
       const w = this.w = new SB.World(def), L = w.L, T = SB.C.T;
       SB.play = this;
-      Object.assign(this, { acc: 0, flapT: 0, happyT: 0, scaredT: 0, pingT: 0, hudObjs: [], overlay: null, dark: null, sq: { x: 1, y: 1 } });
+      Object.assign(this, { acc: 0, freezeT: 0, flapT: 0, happyT: 0, scaredT: 0, pingT: 0, hudObjs: [], overlay: null, dark: null, sq: { x: 1, y: 1 } });
       const cave = SB.drawCave(this, "cave", L, this.levelIdx + 1, def.area), k = 1 / cave.res;
       for (const c of cave.chunks) this.add.image(c.x, c.y, c.key).setOrigin(0).setScale(k).setDepth(0);
       // secret walls look like rock until a ping finds them
@@ -75,7 +75,7 @@
       const cam = this.cameras.main;
       cam.startFollow(this.bat, true, 0.12, 0.12);
       cam.setBackgroundColor(SB.NIGHT);
-      this.ui = this.cameras.add(0, 0, this.scale.width, this.scale.height);
+      this.ui = SB.cam(this.cameras.add(0, 0, 10, 10));
 
       this.input2 = new SB.Input(this, SB.defaultScheme());
       this.pilot = Q.has("auto") ? SB.autoPilot(w, { noPing: Q.has("noping") }) : null; // ?auto&noping: proof that pinging is needed
@@ -138,7 +138,7 @@
       this.scene.launch("Pause", { level: this.levelIdx });
     }
 
-    uiHit(p) { return this.pauseBtn.getBounds().contains(p.x, p.y) || !!this.overlay; }
+    uiHit(p) { return this.pauseBtn.getBounds().contains(p.x, p.y) || !!this.overlay; } // p in CSS px
 
     cycleScheme() {
       const s = SB.SCHEMES[(SB.SCHEMES.indexOf(this.input2.scheme) + 1) % SB.SCHEMES.length];
@@ -153,7 +153,8 @@
       this.bellTxt.setText(`×${w.pingsLeft}`).setColor(w.pingsLeft ? "#f6c445" : "#9a93ad");
       this.bellIcon.setTexture(w.pingsLeft ? "bell_on" : "bell_off");
       this.gemTxt.setText(`${w.gems.filter((g) => g.got).length}/${w.gems.length}`);
-      this.friendIcons.forEach((ic, i) => ic.setAlpha(w.friends[i].state === "home" ? 1 : w.friends[i].found ? 0.7 : 0.3));
+      // (an icon that is blinking or popping keeps its tween: setting alpha every frame hid the bump blink)
+      this.friendIcons.forEach((ic, i) => !this.tweens.isTweening(ic) && ic.setAlpha(w.friends[i].state === "home" ? 1 : w.friends[i].found ? 0.7 : 0.3));
       // the next bell fills up as a ring around the bell icon
       const g = this.rechargeG.clear(), k = w.pingsLeft < w.pingsMax ? w.recharge / SB.C.RECHARGE : 0;
       if (k > 0) {
@@ -163,9 +164,9 @@
     }
 
     layout() {
-      const W = this.scale.width, H = this.scale.height, T = SB.C.T, cam = this.cameras.main, L = this.w.L;
+      const W = SB.vw(), H = SB.vh(), T = SB.C.T, cam = this.cameras.main, L = this.w.L, D = SB.D;
       const u = SB.uiScale(W, H);
-      cam.setSize(W, H);
+      cam.setSize(W * D, H * D);
       this.input2.layout(W, H);
       const btn = this.input2.showButtons;
       // phones in portrait see fewer tiles across but follow Pip up and down; with on-screen buttons the camera may
@@ -173,9 +174,11 @@
       const padS = btn ? this.input2.padBottom : 0;
       const want = H > W ? Math.min(H / (13 * T), W / (7.5 * T)) : Math.min(H / (12 * T), W / (11 * T));
       const zoom = Math.min(2, Math.max(want, (H - padS) / (L.h * T), W / (L.w * T)));
-      cam.setZoom(zoom);
+      this.tweens?.killTweensOf(cam);
+      this.baseZoom = zoom;
+      cam.setZoom(zoom * D);
       cam.setBounds(0, 0, L.w * T, L.h * T + padS / zoom);
-      this.ui.setSize(W, H);
+      SB.cam(this.ui);
       // HUD row, G.s from the top, left and right edges: pause, bells, gems on the left; friends on the right;
       // level name centred between them (on its own row, G.xs below, when it does not fit)
       const G = SB.GAP;
@@ -198,7 +201,7 @@
       this.placeButtons();
       this.halo.setAlpha(Math.min(W, H) < 600 ? 0.32 : 0.22);
       // RenderTexture.resize keeps the old backing texture in Phaser 3.90, so make a fresh one per size
-      const dw = Math.ceil(W / cam.zoom) + 2 * PAD, dh = Math.ceil(H / cam.zoom) + 2 * PAD;
+      const dw = Math.ceil(W / zoom) + 2 * PAD, dh = Math.ceil(H / zoom) + 2 * PAD;
       if (!this.dark || this.dark.width !== dw || this.dark.height !== dh) {
         this.dark?.destroy();
         this.dark = this.worldObj(this.add.renderTexture(0, 0, dw, dh).setOrigin(0).setDepth(20));
@@ -284,23 +287,26 @@
       const btns = buttons.map(([label, fn]) => SB.button(this, label, () => { close(); fn(); }, { size: 30, minW: 150 }).setDepth(202));
       [...objs, card, ...btns].forEach((o) => this.hud(o));
       const ov = this.overlay = {
-        // a stack of lines (G.s apart), G.m before the buttons; the card wraps it with G.m padding on every side
+        // a stack of lines (G.s apart), G.m before the buttons; the card wraps it with G.m padding (inside its ink) on every side
         // and sits in the middle of the screen. Shrinks until it fits, but never text below 18 px.
         layout: () => {
-          const W = this.scale.width, H = this.scale.height, u = SB.uiScale(W, H), G = SB.GAP;
+          const W = SB.vw(), H = SB.vh(), u = SB.uiScale(W, H), G = SB.GAP;
           objs[0].setSize(W, H);
           const items = objs.slice(1);
           // text may shrink to 0.72 (26 px lines stay above 18 px); buttons never below 0.9 (finger size)
-          for (let s = Math.min(u, (W - 2 * G.m - 2 * G.s) / 520), k = 0; k < 8; k++, s = Math.max(0.72, s * 0.9)) {
+          // still too tall at the smallest text (phone landscape): the lines close up to G.xs, the buttons G.s
+          let gap = G.s;
+          for (let s = Math.min(u, (W - 2 * SB.CARD_PAD - 2 * G.s) / 520), k = 0; k < 10; k++, s = Math.max(0.72, s * 0.9)) {
             s = Math.max(s, 0.72);
-            for (const t of texts) t.setWordWrapWidth(Math.max(200, (W - 2 * G.m - 2 * G.s) / s));
+            for (const t of texts) t.setWordWrapWidth(Math.max(200, (W - 2 * SB.CARD_PAD - 2 * G.s) / s));
             items.forEach((o) => o.setScale(s));
             btns.forEach((b) => b.setScale(Math.max(s, 0.9)));
-            let y = SB.stack(items, W / 2, 0, items.map((o, i) => (i === items.length - 1 ? G.m : G.s)));
+            let y = SB.stack(items, W / 2, 0, items.map((o, i) => (i === items.length - 1 ? (gap < G.s ? G.s : G.m) : gap)));
             const bw = btns.reduce((a, b) => a + SB.box(b).width, 0) + G.s * (btns.length - 1);
-            if (bw <= W - 2 * G.m - 2 * G.s) SB.row(btns, W / 2, y + SB.box(btns[0] || items[0]).height / 2);
+            if (bw <= W - 2 * SB.CARD_PAD - 2 * G.s) SB.row(btns, W / 2, y + SB.box(btns[0] || items[0]).height / 2);
             else SB.stack(btns, W / 2, y, G.s);
-            if (SB.bbox([...items, ...btns]).height + 2 * G.m <= H - 2 * G.s || s <= 0.72) break;
+            if (SB.bbox([...items, ...btns]).height + 2 * SB.CARD_PAD <= H - 2 * G.s) break;
+            if (s <= 0.72) { if (gap === G.xs) break; gap = G.xs; }
           }
           SB.centerOn([...items, ...btns], W / 2, H / 2);
           this.cardCheck = SB.wrap("card", card, [...items, ...btns]);
@@ -328,11 +334,12 @@
 
     update(time, delta) {
       const w = this.w, cam = this.cameras.main;
-      if (this.started && !this.overlay && !w.done) {
+      this.freezeT -= delta / 1000; // a short hit-stop after a bump: the world holds still for a blink
+      if (this.started && !this.overlay && !w.done && !(this.freezeT > 0)) {
         this.acc = Math.min(this.acc + delta / 1000, 0.1);
         while (this.acc >= DT) {
           this.acc -= DT;
-          const bs = { x: (w.bat.x - cam.worldView.x) * cam.zoom, y: (w.bat.y - cam.worldView.y) * cam.zoom };
+          const bs = { x: (w.bat.x - cam.worldView.x) * cam.zoom / SB.D, y: (w.bat.y - cam.worldView.y) * cam.zoom / SB.D }; // CSS px
           const gust = w.gustOn();
           w.step(DT, this.pilot ? this.pilot() : this.input2.intent(bs));
           if (!gust && w.gustOn() && this.windCells.length) SB.audio.play("gust");
@@ -364,8 +371,9 @@
         switch (e.type) {
           case "flap": this.flapT = 0.28; this.fx(this.dust, 2, w.bat.x, w.bat.y + 14); this.squash(1.12, 0.88, 120); break;
           case "ping":
-            this.pingT = 0.4; this.squash(0.85, 1.18, 200);
-            if (this.hint) { this.tweens.add({ targets: this.hint, alpha: 0, duration: 300, onComplete: () => { this.hint?.destroy(); this.hint = null; } }); }
+            this.pingT = 0.4; this.squash(0.85, 1.18, 200); this.punch();
+            this.tweens.add({ targets: this.bellIcon, angle: { from: -22, to: 0 }, duration: 380, ease: "Elastic.easeOut" });
+            if (this.hint?.isPing) { const h = this.hint; this.hint = null; this.tweens.add({ targets: h, alpha: 0, duration: 300, onComplete: () => h.destroy() }); }
             break;
           case "wall": this.squash(e.dx ? 0.7 : 1.25, e.dx ? 1.25 : 0.7, 180); this.fx(this.dust, 5, e.x + e.dx * 18, e.y + e.dy * 14); this.shake(90, 0.003); break;
           case "land": this.fx(this.dust, 4, e.x, e.y); this.squash(1.2, 0.8, 160); break;
@@ -374,14 +382,13 @@
             s.setVisible(true).setAlpha(0);
             this.tweens.add({ targets: s, alpha: 1, duration: 250 });
             this.pop("!", e.x, e.y - 44, "#f6c445"); SB.audio.squeak(f.kind); this.fx(this.sparks, 10, e.x, e.y);
-            this.hintNear = false;
-            break;
+                        break;
           }
           case "sniff":
             if (this.levelIdx < 5 || !this.sniffed) { this.pop("sniff…?", e.x, e.y - 40, "#c9c2dc", 22); this.showHint(); }
             this.sniffed = true; SB.audio.squeak(f.kind, 0.35); break;
-          case "join": this.happy(e); for (let k = 0; k < 3; k++) this.time.delayedCall(k * 120, () => this.pop("♥", e.x + (k - 1) * 16, e.y - 30, "#ff6fb5", 26)); break;
-          case "home": this.happy(e); this.pop("home!", e.x, e.y - 40, "#3fc5b2"); this.fx(this.confetti, 24, w.L.nest.x, w.L.nest.y - T * 0.6); break;
+          case "join": this.happy(e); this.iconPop(fi); if (this.levelIdx === 0 && !this.nestHinted) { this.nestHinted = true; this.showHint("now lead her home to the glowing nest"); } for (let k = 0; k < 3; k++) this.time.delayedCall(k * 120, () => this.pop("♥", e.x + (k - 1) * 16, e.y - 30, "#ff6fb5", 26)); break;
+          case "home": this.happy(e); this.iconPop(fi); this.pop("home!", e.x, e.y - 40, "#3fc5b2"); this.fx(this.confetti, 24, w.L.nest.x, w.L.nest.y - T * 0.6); break;
           case "mushroom": this.happy(e); this.pop("bells ring again!", e.x, e.y - 70, "#f6c445", 22); this.fx(this.sparks, 12, e.x, e.y - 30); this.bellPop(); break;
           case "spider": if (w.t - (this.eekT ?? -9) > 1) { this.eekT = w.t; this.pop("eek!", w.bat.x, w.bat.y - 34, "#ff6fb5"); SB.audio.squeak("pip"); this.scaredT = 0.8; } break;
           case "bump": this.bumped(e); break;
@@ -409,11 +416,34 @@
       this.refreshHud();
     }
 
-    // first levels: a little hint under Pip until he pings
-    showHint() {
-      if (this.hint) return;
-      this.hint = this.worldObj(this.add.text(0, 0, this.pingHow(), { fontFamily: SB.FONT, fontSize: `${Math.round(24 * SB.textK())}px`, fontStyle: "700", color: "#fff3dc", stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(45));
-      this.time.delayedCall(5000, () => { if (this.hint) this.tweens.add({ targets: this.hint, alpha: 0, duration: 400, onComplete: () => { this.hint?.destroy(); this.hint = null; } }); });
+    // first levels: a little hint under Pip until he pings (or another short hint, for 5 s)
+    showHint(text) {
+      if (this.hint && !text) return;
+      if (this.hint) { this.tweens.killTweensOf(this.hint); this.hint.destroy(); }
+      this.hint = this.worldObj(this.add.text(0, 0, text || this.pingHow(), { fontFamily: SB.FONT, fontSize: `${Math.round(24 * SB.textK())}px`, fontStyle: "700", color: "#fff3dc", stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(45));
+      const h = this.hint;
+      h.isPing = !text;
+      this.time.delayedCall(5000, () => { if (this.hint === h) this.tweens.add({ targets: h, alpha: 0, duration: 400, onComplete: () => { h.destroy(); if (this.hint === h) this.hint = null; } }); });
+    }
+
+    // a friend's HUD icon pops with a few sparkles when it joins the line or gets home
+    iconPop(i) {
+      const ic = this.friendIcons[i];
+      if (!ic) return;
+      const s1 = ic.scale;
+      this.tweens.killTweensOf(ic);
+      ic.setAlpha(1);
+      this.tweens.add({ targets: ic, scale: { from: s1 * 1.5, to: s1 }, duration: 420, ease: "Back.easeOut", onComplete: () => this.refreshHud() });
+      this.uiSparks(ic.x, ic.y, 8);
+    }
+
+    // a small camera push-in on every ping (not with reduce motion)
+    punch() {
+      if (SB.calm()) return;
+      const cam = this.cameras.main;
+      this.tweens.killTweensOf(cam);
+      cam.setZoom(this.baseZoom * SB.D * 1.025);
+      this.tweens.add({ targets: cam, zoom: this.baseZoom * SB.D, duration: 260, ease: "Quad.easeOut" });
     }
 
     bellPop() { this.tweens.add({ targets: this.bellIcon, scale: { from: this.bellIcon.scale * 1.35, to: this.bellIcon.scale }, duration: 260, ease: "Back.easeOut" }); }
@@ -431,6 +461,7 @@
     // a bump: flash, shake, Pip fades back to the last lit mushroom, and the last friend runs back home crying
     bumped(e) {
       const w = this.w;
+      if (!SB.calm()) this.freezeT = 0.09;
       this.pop("eek!", e.x, e.y - 30, "#ff6fb5"); SB.audio.squeak("pip");
       this.shake(220, 0.008);
       if (!SB.calm()) this.cameras.main.flash(160, 255, 111, 181, true);

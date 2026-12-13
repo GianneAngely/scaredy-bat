@@ -34,7 +34,7 @@ try {
   const tapKey = async (k) => { await key(k, "keyDown"); await sleep(40); await key(k, "keyUp"); };
   const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
   const state = () => ev("JSON.stringify({x:SB.play.w.bat.x|0,y:SB.play.w.bat.y|0,p:SB.play.w.pingsUsed})").then(JSON.parse);
-  const batScreen = () => ev("(()=>{const s=SB.play,c=s.cameras.main,b=s.w.bat;return JSON.stringify([(b.x-c.worldView.x)*c.zoom,(b.y-c.worldView.y)*c.zoom])})()").then(JSON.parse);
+  const batScreen = () => ev("(()=>{const s=SB.play,c=s.cameras.main,b=s.w.bat;return JSON.stringify([(b.x-c.worldView.x)*c.zoom/SB.D,(b.y-c.worldView.y)*c.zoom/SB.D])})()").then(JSON.parse);
   const check = (name, ok, info) => { if (!ok) fails++; console.log(ok ? "PASS" : "FAIL", name, JSON.stringify(info)); };
   const scheme = async (s) => { await ev(`SB.saveScheme('${s}'); SB.play.restart()`); await sleep(1500); };
 
@@ -57,12 +57,16 @@ try {
 
   await scheme("tap");
   a = await state();
-  for (let i = 0; i < 6; i++) { await mouse("mousePressed", 900, 300); await sleep(40); await mouse("mouseReleased", 900, 300); await sleep(180); }
+  // (four taps: more would fly Pip into level 1's stalactite)
+  for (let i = 0; i < 4; i++) { await mouse("mousePressed", 900, 300); await sleep(40); await mouse("mouseReleased", 900, 300); await sleep(180); }
   b = await state();
-  await mouse("mousePressed", 900, 300); await sleep(450); await mouse("mouseReleased", 900, 300);
+  const [lx] = await batScreen();
+  await mouse("mousePressed", lx - 200, 300); await sleep(40); await mouse("mouseReleased", lx - 200, 300); await sleep(120);
+  const face = await ev("SB.play.w.bat.face");
+  await mouse("mousePressed", lx, 300); await sleep(450); await mouse("mouseReleased", lx, 300);
   await sleep(100);
   const c = await state();
-  check("tap: taps flap with forward drift, hold 0.3 s pings", b.x > a.x + 60 && b.y < a.y - 40 && b.p === 0 && c.p === 1, { a, b, c });
+  check("tap: taps right of Pip flap him right, a tap on his left turns him, hold 0.3 s pings", b.x > a.x + 60 && b.y < a.y - 40 && b.p === 0 && face === -1 && c.p === 1, { a, b, face, c });
 
   await scheme("drag");
   a = await state();

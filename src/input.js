@@ -25,8 +25,8 @@
       kb.on("keydown-UP", () => (this.flapQ = true));
       kb.on("keydown-W", () => (this.flapQ = true));
       kb.on("keydown-SPACE", () => (this.pingQ = true));
-      scene.input.on("pointerdown", (p) => {
-        const b = this.buttonAt(p);
+      scene.input.on("pointerdown", (q) => {
+        const p = { id: q.id, ...SB.px(q) }, b = this.buttonAt(p);
         if (b) {
           this.btns[b] = p.id;
           if (b === "up") this.flapQ = true;
@@ -37,7 +37,8 @@
         this.down = { id: p.id, t: scene.time.now, x: p.x, y: p.y, moved: false, pinged: false };
         if (this.scheme === "tap") { this.flapQ = true; this.tapX = p.x; }
       });
-      scene.input.on("pointermove", (p) => {
+      scene.input.on("pointermove", (q) => {
+        const p = { id: q.id, ...SB.px(q) };
         if (this.down?.id === p.id && Math.hypot(p.x - this.down.x, p.y - this.down.y) > 14) this.down.moved = true;
       });
       const up = (p) => {
@@ -80,7 +81,7 @@
       const d = this.down, now = this.scene.time.now;
       if (d && this.scheme === "tap" && !d.pinged && now - d.t >= 300) { d.pinged = true; it.ping = true; }
       if (d && this.scheme === "drag" && (d.moved || now - d.t > 200)) {
-        const p = this.scene.input.manager.pointers.find((q) => q.id === d.id) || this.scene.input.activePointer;
+        const p = SB.px(this.scene.input.manager.pointers.find((q) => q.id === d.id) || this.scene.input.activePointer);
         it.steer = { x: p.x - batScreen.x, y: p.y - batScreen.y };
       }
       // keyboard still steers in drag mode

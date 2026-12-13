@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 const out = process.argv[2] || "report/final-1130/ui";
 const onlyScr = process.argv[3] ? process.argv[3].split(",") : null, onlySz = process.argv[4] ? process.argv[4].split(",") : null;
 mkdirSync(out, { recursive: true });
-const SIZES = { desk: [1280, 720, false], phone: [390, 844, true], small: [360, 640, true], phoneL: [844, 390, true], tabP: [768, 1024, true], tabL: [1024, 768, true] };
+const SIZES = { desk: [1280, 720, false], big: [1440, 900, false], short: [1280, 620, false], phone: [390, 844, true], small: [360, 640, true], phoneL: [844, 390, true], tabP: [768, 1024, true], tabL: [1024, 768, true] };
 const STARS = `localStorage.setItem('scaredybat.v1','{"stars":{"0":3,"1":2,"2":3,"3":1},"gems":{"0":3,"1":2,"2":3,"3":1},"seen":{"intro":1}}');`;
 const SCREENS = {
   title: ["", ""],
@@ -31,7 +31,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MEASURE = `(() => {
   const res = { small: [], tiny: [], overlap: [], spacing: [], gaps: [] }, boxes = [];
   for (const sc of SB.game.scene.getScenes(true)) for (const c of sc.spacing?.() || []) {
-    const W = sc.scale.width, H = sc.scale.height, r = (v) => Math.round(v);
+    const W = SB.vw(), H = SB.vh(), r = (v) => Math.round(v);
     if (c.kind === 'edges') {
       const m = c.parts.map(([o, side]) => { const b = SB.box(o); return side === 'l' ? b.x : side === 'r' ? W - b.right : side === 't' ? b.y : H - b.bottom; });
       res.gaps.push(sc.scene.key + ':' + c.name + ' edges ' + m.map(r).join('/'));
@@ -54,7 +54,7 @@ const MEASURE = `(() => {
         if (o.input?.hitArea && o.type === 'Container') { const m = o.getWorldTransformMatrix(), hw = o.input.hitArea.width * Math.abs(m.scaleX), hh = o.input.hitArea.height * Math.abs(m.scaleY); b = new Phaser.Geom.Rectangle(m.tx - hw / 2, m.ty - hh / 2, hw, hh); }
         if (o.input?.enabled && b && b.width > 0) {
           if (Math.min(b.width, b.height) < 44) res.small.push(sc.scene.key + ':' + (o.label?.text ?? o.type) + ' ' + Math.round(b.width) + 'x' + Math.round(b.height));
-          if (b.width < sc.scale.width * 0.9) boxes.push([sc.scene.key + ':' + (o.label?.text ?? o.type), b]);
+          if (b.width < SB.vw() * 0.9) boxes.push([sc.scene.key + ':' + (o.label?.text ?? o.type), b]);
         }
         if (o.type === 'Text' && o.text.trim()) {
           const m = o.getWorldTransformMatrix(), px = parseFloat(o.style.fontSize) * Math.abs(m.scaleY);

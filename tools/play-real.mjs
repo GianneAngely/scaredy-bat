@@ -34,7 +34,7 @@ try {
   const ev = async (expr) => (await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true })).result.result?.value;
   await send("Runtime.enable");
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: touch });
+  await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: Number(process.env.DPR || 2), mobile: touch });
   if (touch) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 
   const CODES = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, " ": 32, Enter: 13 };
@@ -72,8 +72,8 @@ try {
     };
     while (Date.now() - t0 < Number(tmo) * 1000) {
       state = await ev(`(()=>{const s=SB.play,w=s.w,c=s.cameras.main,b=w.bat;if(!s.started||s.overlay||w.done) return {done:w.done,overlay:!!s.overlay,t:w.t};
-        const it=SB.__pilot();const sx=(b.x-c.worldView.x)*c.zoom,sy=(b.y-c.worldView.y)*c.zoom;
-        return {t:w.t,mx:it.mx,flap:it.flap,ping:it.ping,ax:(it.aim.x-c.worldView.x)*c.zoom,ay:(it.aim.y-c.worldView.y)*c.zoom,sx,sy,face:b.face,vy:b.vy,btn:s.input2.btnPos,r:s.input2.btnR,paused:SB.game.scene.isPaused('Play')}})()`);
+        const it=SB.__pilot();const sx=(b.x-c.worldView.x)*c.zoom/SB.D,sy=(b.y-c.worldView.y)*c.zoom/SB.D;
+        return {t:w.t,mx:it.mx,flap:it.flap,ping:it.ping,ax:(it.aim.x-c.worldView.x)*c.zoom/SB.D,ay:(it.aim.y-c.worldView.y)*c.zoom/SB.D,sx,sy,face:b.face,vy:b.vy,btn:s.input2.btnPos,r:s.input2.btnR,paused:SB.game.scene.isPaused('Play')}})()`);
       if (!state || state.done) break;
       if (state.overlay) { await sleep(50); continue; }
       if (scheme === "keys" && !touch) {

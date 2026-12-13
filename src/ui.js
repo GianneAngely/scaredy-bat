@@ -3,6 +3,17 @@
   "use strict";
   const SB = root.SB = root.SB || {};
   SB.FONT = "Gaegu, sans-serif";
+  // device pixels per CSS pixel the game draws at (1 on plain screens, 2 on retina and phones)
+  SB.D = Math.min(2, Math.max(1, root.devicePixelRatio || 1));
+  SB.vw = () => SB.game.scale.width / SB.D; // the screen in CSS px: every layout works in these
+  SB.vh = () => SB.game.scale.height / SB.D;
+  // a camera that shows CSS-px world coordinates at full device resolution (origin top-left)
+  SB.cam = (cam) => cam.setOrigin(0, 0).setSize(SB.game.scale.width, SB.game.scale.height).setZoom(SB.D);
+  // a pointer in CSS px (Phaser reports device px)
+  SB.px = (p) => ({ x: p.x / SB.D, y: p.y / SB.D });
+  // text is rasterised at device resolution too
+  const addText = Phaser.GameObjects.GameObjectFactory.prototype.text;
+  Phaser.GameObjects.GameObjectFactory.prototype.text = function (x, y, t, style = {}) { return addText.call(this, x, y, t, { resolution: SB.D, ...style }); };
   SB.NIGHT = 0x1c1f3a;
   const KEY = "scaredybat.v1";
 
@@ -28,6 +39,7 @@
   // The one spacing scale: every margin, padding and gap in every layout is one of these (CSS px, not scaled).
   // Panels get G.m inner padding on all four sides; groups are G.m apart, items in a group G.s, tight pairs G.xs.
   const G = SB.GAP = { xs: 8, s: 16, m: 24, l: 32 };
+  SB.CARD_PAD = G.m + 14; // a card's padding plus its ink border (SB.panel inset), for fitting cards on screen
 
   // the box a layout reasons about: a button's tap area (its container size), else what is drawn
   SB.box = (o) => {
@@ -62,11 +74,12 @@
     return tw;
   };
   // fit a panel around its content with the same padding on all four sides; returns the spacing check for it
+  // (pad is measured from the inside of the card's ink border, which is card.inset px in from its bounds)
   SB.wrap = (name, card, items, pad = G.m) => {
-    const b = SB.bbox(items);
-    card.fit(b.width + 2 * pad, b.height + 2 * pad);
+    const b = SB.bbox(items), p = pad + (card.inset || 0);
+    card.fit(b.width + 2 * p, b.height + 2 * p);
     card.setPosition(b.centerX, b.centerY);
-    return { name, kind: "panel", card, pad, items };
+    return { name, kind: "panel", card, pad: p, items };
   };
 
   // UI scale for a W x H screen: from the short side, never below 0.9, so a 30 px button stays at least 48 px
@@ -85,6 +98,7 @@
     const src = scene.textures.get("panel").getSourceImage(), c = Math.round(src.height * 0.3), k = 1.1;
     const card = scene.add.nineslice(0, 0, "panel", undefined, src.width, src.height, c, c, c, c).setScale(k);
     card.fit = (w, h) => card.setSize(Math.max(2 * c + 2, w / k), Math.max(2 * c + 2, h / k));
+    card.inset = Math.round(13 * k); // the Flow card has 6 px of clear edge and a 7 px ink line (source px)
     return card;
   };
 
@@ -115,7 +129,7 @@
       c.value = v; fill.width = width * v; knob.x = -width / 2 + width * v;
       if (fire) onChange(v);
     };
-    const at = (p) => { const m = c.getWorldTransformMatrix(), lx = (p.x - m.tx) / m.scaleX; set((lx + width / 2) / width); };
+    const at = (p) => { const m = c.getWorldTransformMatrix(), lx = (SB.px(p).x - m.tx) / m.scaleX; set((lx + width / 2) / width); };
     c.on("pointerdown", (p, x, y, e) => { e?.stopPropagation(); at(p); });
     c.on("drag", (p) => at(p));
     set(value, false);

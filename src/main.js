@@ -21,14 +21,19 @@
   }
 
   const start = () => {
+    // HD: the canvas has SB.D device pixels per CSS pixel and is zoomed back down; every scene lays out in CSS px
+    // (SB.vw / SB.vh) and its cameras zoom by SB.D (SB.cam), so nothing is drawn at 1x and stretched on a 2x screen
     SB.game = new Phaser.Game({
       type: Phaser.AUTO,
       parent: "game",
       backgroundColor: "#1c1f3a",
-      scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
+      scale: { mode: Phaser.Scale.NONE, width: Math.round(innerWidth * SB.D), height: Math.round(innerHeight * SB.D), zoom: 1 / SB.D },
       render: { antialias: true, roundPixels: false},
       scene: [Boot, SB.Title, SB.Select, SB.Play, SB.Story, SB.Settings, SB.Pause, SB.Confirm],
     });
+    const fit = () => SB.game.scale.resize(Math.round(innerWidth * SB.D), Math.round(innerHeight * SB.D));
+    addEventListener("resize", fit);
+    addEventListener("orientationchange", () => setTimeout(fit, 120));
   };
   Promise.race([Promise.all([document.fonts.load('700 30px "Gaegu"'), document.fonts.load('30px "Gaegu"')]), new Promise((r) => setTimeout(r, 1500))]).finally(start);
 })();
