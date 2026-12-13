@@ -29,9 +29,9 @@ const drag = (it, w) => {
   return { mode: "steer", steer: { x: dx, y: dy }, ping: it.ping };
 };
 
-// the tap player here is a crude rhythm (the pilot was written for the keys); it still has to clear 17 of 20,
+// the tap player here is a crude rhythm (the pilot was written for the keys); it still has to clear 18 of 20,
 // and tools/play-real.mjs plays the tap scheme in the browser
-for (const [name, fn, most] of [["tap", tap, 3], ["drag", drag, 0]]) {
+for (const [name, fn, most] of [["tap", tap, 2], ["drag", drag, 0]]) {
   test(`${name} scheme clears ${most ? `at least ${20 - most} levels` : "every level"}`, () => {
     const bad = [];
     SB.LEVELS.forEach((def, i) => { const w = play(def, fn); if (!w.done) bad.push(`${i + 1} ${def.name} (home ${w.friends.filter((f) => f.state === "home").length}/${w.friends.length}, bumps ${w.bumps})`); });

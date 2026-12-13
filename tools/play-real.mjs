@@ -62,7 +62,7 @@ try {
     await sleep(300);
     await ev(`SB.__pilot = SB.autoPilot(SB.play.w)`);
     const t0 = Date.now();
-    let held = { left: false, right: false }, dragDown = false, lastFlap = 0, state = null, flips = 0, pings = 0;
+    let dbgT = -1, held = { left: false, right: false }, dragDown = false, lastFlap = 0, state = null, flips = 0, pings = 0;
     const hold = { };   // touch ids per on-screen button
     const release = async () => {
       if (!touch && scheme === "keys") { for (const d of ["left", "right"]) if (held[d]) await key(d === "left" ? "ArrowLeft" : "ArrowRight", "keyUp"); }
@@ -73,7 +73,7 @@ try {
     while (Date.now() - t0 < Number(tmo) * 1000) {
       state = await ev(`(()=>{const s=SB.play,w=s.w,c=s.cameras.main,b=w.bat;if(!s.started||s.overlay||w.done) return {done:w.done,overlay:!!s.overlay,t:w.t};
         const it=SB.__pilot();const sx=(b.x-c.worldView.x)*c.zoom/SB.D,sy=(b.y-c.worldView.y)*c.zoom/SB.D;
-        return {t:w.t,mx:it.mx,flap:it.flap,ping:it.ping,ax:(it.aim.x-c.worldView.x)*c.zoom/SB.D,ay:(it.aim.y-c.worldView.y)*c.zoom/SB.D,sx,sy,face:b.face,vy:b.vy,btn:s.input2.btnPos,r:s.input2.btnR,paused:SB.game.scene.isPaused('Play')}})()`);
+        return {t:w.t,mx:it.mx,flap:it.flap,ping:it.ping,ax:(it.aim.x-c.worldView.x)*c.zoom/SB.D,ay:(it.aim.y-c.worldView.y)*c.zoom/SB.D,sx,sy,face:b.face,vy:b.vy,vx:b.vx,wdx:it.aim.x-b.x,wdy:it.aim.y-b.y,btn:s.input2.btnPos,r:s.input2.btnR,paused:SB.game.scene.isPaused('Play')}})()`);
       if (!state || state.done) break;
       if (state.overlay) { await sleep(50); continue; }
       if (scheme === "keys" && !touch) {
@@ -93,11 +93,16 @@ try {
       } else if (scheme === "tap") {
         // tap on the side of Pip you want to go; hold to ping
         if (state.ping) { await release(); const x = state.sx, y = Math.min(H - 20, state.sy + 120); if (touch) { await touches("touchStart", [[x, y, 3]]); await sleep(380); await touches("touchEnd", []); } else { await mouse("mousePressed", x, y); await sleep(380); await mouse("mouseReleased", x, y); } pings++; }
-        else if (state.flap || (state.mx && state.t - lastFlap > 0.45)) {
-          const x = Math.max(10, Math.min(W - 10, state.sx + state.mx * 160)), y = state.sy;
-          if (state.mx && state.mx !== state.face) flips++;
-          lastFlap = state.t;
-          if (touch) { await touches("touchStart", [[x, y, 4]]); await sleep(30); await touches("touchEnd", []); } else { await mouse("mousePressed", x, y); await sleep(30); await mouse("mouseReleased", x, y); }
+        else {
+          // like a tap player: steering taps about once a second (faster against a headwind), none while heading
+          // down unless standing; a tap within 40 px of Pip flaps straight up
+          const slow = Math.sign(state.vx) !== state.mx || Math.abs(state.vx) < 60, standing = Math.abs(state.vy) < 1 && Math.abs(state.vx) < 20;
+          const flap = state.flap || (state.mx && state.t - lastFlap > (slow ? 0.45 : 0.9) && (state.wdy < 24 || standing));
+          if (flap) {
+            const dir = Math.abs(state.wdx) > 20 ? state.mx : 0, x = Math.max(10, Math.min(W - 10, state.sx + dir * 160)), y = state.sy;
+            lastFlap = state.t;
+            if (touch) { await touches("touchStart", [[x, y, 4]]); await sleep(30); await touches("touchEnd", []); } else { await mouse("mousePressed", x, y); await sleep(30); await mouse("mouseReleased", x, y); }
+          }
         }
       } else {
         // drag: hold a finger / the mouse out from Pip toward the aim point; a quick tap pings
@@ -112,6 +117,7 @@ try {
           dragDown = true;
         }
       }
+      if (process.env.DEBUG && Math.floor(state.t) % 3 === 0 && Math.floor(state.t) !== dbgT) { dbgT = Math.floor(state.t); console.log("dbg", JSON.stringify({ t: state.t.toFixed(1), mx: state.mx, flap: state.flap, sx: state.sx | 0, sy: state.sy | 0, ax: state.ax | 0, ay: state.ay | 0, face: state.face, extra: await ev("JSON.stringify({line:SB.play.w.friends.map(f=>f.state+':'+(f.wait||'')+':'+(f.x|0)),bat:[SB.play.w.bat.x|0,SB.play.w.bat.y|0,SB.play.w.bat.vx|0]})") })); }
       await sleep(25);
     }
     await release();
