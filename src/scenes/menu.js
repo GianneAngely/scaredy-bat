@@ -123,7 +123,8 @@
       this.input.keyboard.on("keydown-ESC", () => this.scene.start("Title"));
       this.input.keyboard.on("keydown-ENTER", () => this.start(this.firstOpen()));
       // the next cave to play breathes, so a returning player sees at once where they left off
-      const next = this.rows.flatMap((r) => r.cells)[this.firstOpen()];
+      // (none once every cave has stars: firstOpen() falls back to cave 1 then)
+      const next = SB.LEVELS.some((_, i) => !SB.save.stars(i) && SB.save.unlocked(i)) && this.rows.flatMap((r) => r.cells)[this.firstOpen()];
       if (!SB.calm() && next) this.tweens.add({ targets: next, angle: { from: -4, to: 4 }, duration: 700, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
       this.scale.on("resize", this.layout, this);
       this.events.once("shutdown", () => this.scale.off("resize", this.layout, this));

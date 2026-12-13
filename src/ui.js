@@ -13,7 +13,14 @@
   SB.px = (p) => ({ x: p.x / SB.D, y: p.y / SB.D });
   // text is rasterised at device resolution too
   const addText = Phaser.GameObjects.GameObjectFactory.prototype.text;
-  Phaser.GameObjects.GameObjectFactory.prototype.text = function (x, y, t, style = {}) { return addText.call(this, x, y, t, { resolution: SB.D, ...style }); };
+  // Phaser sizes text from "|MÉqgy"; Gaegu's É accent sits ~16 px above any letter we write, which left empty space on
+  // top of every text box and made cards look top-heavy. Plain text measures with plain letters (♥ ✿ ◀ ▶ ▲ keep the default).
+  const plain = (t) => /^[\x20-\x7E×…\n]*$/.test([].concat(t ?? "").join("\n"));
+  Phaser.GameObjects.GameObjectFactory.prototype.text = function (x, y, t, style = {}) { return addText.call(this, x, y, t, { resolution: SB.D, ...(plain(t) ? { testString: "|Mdflgjqy" } : {}), ...style }); };
+  // word wrap leaves the space it broke at on the end of the line, so centred lines sat half a space left of centre
+  // and the text box reached a space past the last letter (uneven card padding)
+  const wrap = Phaser.GameObjects.Text.prototype.basicWordWrap;
+  Phaser.GameObjects.Text.prototype.basicWordWrap = function (...a) { return wrap.apply(this, a).replace(/ +\n/g, "\n").replace(/ +$/, ""); };
   SB.NIGHT = 0x1c1f3a;
   const KEY = "scaredybat.v1";
 
