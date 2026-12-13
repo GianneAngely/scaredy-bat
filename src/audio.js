@@ -22,6 +22,11 @@
     echoIn.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); wet.connect(sfx);
     if (wantSong) startSong();
   }
+  // a hidden tab goes quiet (our own AudioContext, so Phaser does not do this for us) and picks up again on return
+  document.addEventListener("visibilitychange", () => {
+    if (!ac) return;
+    if (document.hidden) ac.suspend(); else ac.resume();
+  });
   SB.prefs.on(() => {
     if (!ac) return;
     sfx.gain.setTargetAtTime(vol("sfx"), ac.currentTime, 0.05);
@@ -99,5 +104,5 @@
   }
   const safe = (f) => (...a) => { try { f(...a); } catch { /* audio is optional */ } };
 
-  SB.audio = { init, music: safe(startSong), play: safe((name) => SFX[name]?.()), gem: safe(gem), squeak: safe(squeak), silent: () => forced };
+  SB.audio = { init, music: safe(startSong), play: safe((name) => SFX[name]?.()), gem: safe(gem), squeak: safe(squeak), silent: () => forced, state: () => ac?.state };
 })(window);

@@ -36,7 +36,12 @@ try {
     send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: touch }),
     send("Emulation.setTouchEmulationEnabled", { enabled: touch, maxTouchPoints: touch ? 5 : 0 }),
   ]);
-  const go = async (q, ms = 2600) => { await send("Page.navigate", { url: `${base}${q ? "&" + q : ""}` }); await sleep(ms); };
+  // navigate and wait until the art is decoded and a scene runs (a busy machine can take longer than the 2.6 s)
+  const go = async (q, ms = 2600) => {
+    await send("Page.navigate", { url: `${base}${q ? "&" + q : ""}` }); await sleep(ms);
+    for (let i = 0; i < 40; i++) { if (await ev("return !!(window.SB&&SB.game&&!document.getElementById('loading')&&SB.game.scene.getScenes(true).length&&(!/level|go|auto/.test(location.search)||SB.play))")) break; await sleep(250); }
+    await sleep(300);
+  };
   const shot = async (name) => { if (!shots) return; const s = await send("Page.captureScreenshot", { format: "png" }); writeFileSync(join(shots, name + ".png"), Buffer.from(s.result.data, "base64")); };
   const check = (name, ok, info) => { if (!ok) fails++; console.log(ok ? "PASS" : "FAIL", name, JSON.stringify(info)); };
   await send("Runtime.enable");
@@ -103,6 +108,19 @@ try {
   const st = await ev("const s=SB.game.scene.getScene('Story'),b=s.img.getBounds();return {x0:b.x|0,y0:b.y|0,x1:b.right|0,y1:b.bottom|0,vw:SB.vw(),vh:SB.vh()}");
   check("story panel fits after rotation", st.x0 >= 0 && st.y0 >= 0 && st.x1 <= st.vw && st.y1 <= st.vh, st);
   await shot("story-rotated");
+
+  // audio goes quiet when the tab hides (this one page runs without ?mute, but Chrome itself is --mute-audio)
+  await size(1280, 720);
+  await send("Page.navigate", { url: base.replace("?mute", "?go&level=0") }); await sleep(2600);
+  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: 38 });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: 38 });
+  await ev("SB.audio.init(); await sleep(300); return 1");
+  const a0 = await ev("return SB.audio.state()");
+  await ev("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true}); document.dispatchEvent(new Event('visibilitychange')); await sleep(300); return 1");
+  const a1 = await ev("return SB.audio.state()");
+  await ev("Object.defineProperty(document,'hidden',{configurable:true,get:()=>false}); document.dispatchEvent(new Event('visibilitychange')); await sleep(300); return 1");
+  const a2 = await ev("return SB.audio.state()");
+  check("audio suspends while the tab is hidden and resumes after", a1 === "suspended" && a2 === "running", { a0, a1, a2 });
 
   check("no page errors", errors.length === 0, errors);
   ws.close();
