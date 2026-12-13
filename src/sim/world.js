@@ -8,7 +8,7 @@
     T: 48,
     GRAV: 950, FLAP: 330, MAXFALL: 420, DIVE: 1.8,
     HOVER_G: 0.22, HOVER_MAX: 0.9, HOVER_FALL: 70,
-    KB_SPEED: 230, KB_ACC: 900, DRIFT: 125, STEER_SPEED: 250, STEER_ACC: 800, SINK: 60,
+    KB_SPEED: 230, KB_ACC: 900, DRIFT: 150, DRIFT_T: 0.7, GLIDE: 320, STEER_SPEED: 250, STEER_ACC: 800, SINK: 60,
     PING_R: 340, PING_GROW: 0.3, PING_FADE: 1.8, REVEAL_HOLD: 4,
     BAT_HW: 19, BAT_HH: 13, F_HW: 13, F_HH: 13,
     WALK: 165, HOP: 390, GAP: 64, JOIN: 110,
@@ -249,18 +249,22 @@
         if (hover) b.hoverT += dt;
         const g = C.GRAV * (hover ? C.HOVER_G : it.my > 0 ? C.DIVE : 1);
         b.vy = Math.min(b.vy + g * dt, hover ? C.HOVER_FALL : C.MAXFALL * (it.my > 0 ? 1.3 : 1));
-        const target = mode === "drift" ? b.face * C.DRIFT : (it.mx || 0) * C.KB_SPEED;
-        b.vx = approach(b.vx, target, C.KB_ACC * dt);
+        // drift (tap scheme): each flap carries Pip forward for a moment, then he glides to a stop, so a player
+                // can hold still by not tapping; it.dir (-1, 0, 1) is the side of Pip that was tapped (0: straight up)
+        b.flapAgo = it.flap ? 0 : (b.flapAgo ?? 9) + dt;
+        if (mode === "drift" && it.flap) { b.drift = it.dir ?? b.face; if (b.drift) b.face = b.drift; }
+        const target = mode === "drift" ? (b.flapAgo < C.DRIFT_T ? (b.drift ?? b.face) * C.DRIFT : 0) : (it.mx || 0) * C.KB_SPEED;
+        b.vx = approach(b.vx, target, (mode === "drift" && !target ? C.GLIDE : C.KB_ACC) * dt);
       }
       const wind = this.gustOn() && this.windAt(b.x, b.y);
       if (wind) { b.vx += wind[0] * C.WIND * dt; b.vy += wind[1] * C.WIND * dt; }
-      if (Math.abs(b.vx) > 20) b.face = Math.sign(b.vx);
+      if (mode !== "drift" && Math.abs(b.vx) > 20) b.face = Math.sign(b.vx); // drift keeps its heading until a tap or a wall turns it
       const vx0 = b.vx, vy0 = b.vy;
       const hit = this.move(b, dt, C.BAT_HW, C.BAT_HH);
       if ((hit.x && Math.abs(vx0) > 140) || (hit.y && vy0 < -150)) this.events.push({ type: "wall", x: b.x, y: b.y, dx: hit.x ? Math.sign(vx0) : 0, dy: hit.y ? Math.sign(vy0) : 0 });
       else if (hit.y && vy0 > 260) this.events.push({ type: "land", x: b.x, y: b.y + C.BAT_HH });
       if (hit.x) {
-        if (mode === "drift") b.face = -b.face;
+        if (mode === "drift") { b.face = -b.face; if (b.drift) b.drift = b.face; }
         b.vx = 0;
       }
       if (hit.y) b.vy = 0;
@@ -278,6 +282,7 @@
 
     stepHazards(dt) {
       const b = this.bat;
+      let hit = null; // one bump per step, after every hazard has moved (an early return froze the rest while Pip blinked)
       for (const s of this.stal) {
         if (s.state === "hang" && Math.abs(b.x - s.x) < T * 0.9 && b.y > s.y0 && b.y - s.y0 < C.STAL_REACH * T && this.clearBelow(s, b.y)) {
           s.state = "shake"; s.timer = C.STAL_SHAKE;
@@ -291,11 +296,11 @@
             this.events.push({ type: "crash", x: s.x, y: s.y + T * 0.8 });
           }
         } else if (s.state === "gone" && (s.timer -= dt) <= 0) Object.assign(s, { state: "hang", y: s.y0, vy: 0 });
-        if (s.state !== "gone" && this.batTouches(s.x - 12, s.y + 2, s.x + 12, s.y + T * 0.8)) return this.bump("stalactite");
+        if (s.state !== "gone" && this.batTouches(s.x - 12, s.y + 2, s.x + 12, s.y + T * 0.8)) hit = hit || "stalactite";
       }
       for (const s of this.spiders) {
         s.y = s.top + (s.low - s.top) * (0.5 - 0.5 * Math.cos(this.t * C.SPIDER_SPEED + s.phase));
-        if (this.batTouches(s.x - C.SPIDER_R, s.y - C.SPIDER_R, s.x + C.SPIDER_R, s.y + C.SPIDER_R)) return this.bump("spider");
+        if (this.batTouches(s.x - C.SPIDER_R, s.y - C.SPIDER_R, s.x + C.SPIDER_R, s.y + C.SPIDER_R)) hit = hit || "spider";
       }
       this.L.drips.forEach((d, i) => {
         if (this.t >= this.dripNext[i]) { this.dripNext[i] += C.DRIP_EVERY; this.drops.push({ x: d.x, y: d.y0, vy: 0 }); }
@@ -310,6 +315,7 @@
       for (const f of this.fireflies) {
         if (!f.follow && Math.hypot(f.x - b.x, f.y - b.y) < 45) { f.follow = true; this.events.push({ type: "firefly", x: f.x, y: f.y }); }
       }
+      if (hit) this.bump(hit);
     }
 
     clearBelow(s, y) {

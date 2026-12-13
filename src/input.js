@@ -1,13 +1,13 @@
 // Three control schemes turn into one intent per sim step: { mode, mx, my, flap, hold, ping, steer }.
 //   keys: WASD / arrows fly (W/Up flaps, hold to hover), Space pings; on a touch screen, four on-screen buttons
-//   tap:  tap = flap with a forward drift, press-and-hold 0.3 s = ping
+//   tap:  tap = flap with a forward drift (tap left or right of Pip to turn), press-and-hold 0.3 s = ping
 //   drag: hold and drag toward where Pip should fly, quick tap = ping
 (function (root) {
   "use strict";
   const SB = root.SB = root.SB || {};
   const MODE = { keys: "flap", tap: "drift", drag: "steer" };
   SB.SCHEMES = ["keys", "tap", "drag"];
-  SB.SCHEME_LABEL = { keys: "Keys: arrows fly, Space pings", tap: "Tap: tap flaps, hold pings", drag: "Drag: drag to fly, tap pings" };
+  SB.SCHEME_LABEL = { keys: "Keys: arrows fly, Space pings", tap: "Tap: tap left or right of Pip to flap that way, hold pings", drag: "Drag: drag to fly, tap pings" };
   SB.touch = () => matchMedia("(pointer: coarse)").matches || new URLSearchParams(location.search).has("buttons");
 
   class Input {
@@ -35,7 +35,7 @@
         }
         if (scene.uiHit?.(p)) return;
         this.down = { id: p.id, t: scene.time.now, x: p.x, y: p.y, moved: false, pinged: false };
-        if (this.scheme === "tap") this.flapQ = true;
+        if (this.scheme === "tap") { this.flapQ = true; this.tapX = p.x; }
       });
       scene.input.on("pointermove", (p) => {
         if (this.down?.id === p.id && Math.hypot(p.x - this.down.x, p.y - this.down.y) > 14) this.down.moved = true;
@@ -71,7 +71,9 @@
     // batScreen: Pip's position on screen, for drag steering
     intent(batScreen) {
       const k = this.k, B = this.btns, it = { mode: MODE[this.scheme], mx: 0, my: 0, flap: this.flapQ, hold: false, ping: this.pingQ, steer: null };
-      this.flapQ = this.pingQ = false;
+      // tap scheme: a tap on Pip's left or right flaps him that way, a tap on (or above / below) him flaps straight up
+      if (this.tapX !== undefined) it.dir = Math.abs(this.tapX - batScreen.x) > 40 ? Math.sign(this.tapX - batScreen.x) : 0;
+      this.flapQ = this.pingQ = false; this.tapX = undefined;
       it.mx = (k.RIGHT.isDown || k.D.isDown || B.right !== null ? 1 : 0) - (k.LEFT.isDown || k.A.isDown || B.left !== null ? 1 : 0);
       it.my = k.DOWN.isDown || k.S.isDown ? 1 : 0;
       it.hold = k.UP.isDown || k.W.isDown || B.up !== null;
