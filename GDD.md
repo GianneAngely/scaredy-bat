@@ -63,7 +63,7 @@ A friend that cannot pass waits with a "?" until Pip brings the line back.
 ## 5. Controls (all three supported)
 | Scheme | Fly | Ping |
 |---|---|---|
-| One-button tap/click | tap = flap, steer with a slight auto-forward drift | press-and-hold 0.3 s |
+| One-button tap/click | tap left or right of Pip = flap that way (a short push, then he glides to a stop); tap on him = straight up | press-and-hold 0.3 s |
 | Drag direction | drag finger/mouse = direction | tap |
 | Keyboard + touch | WASD / arrows | Space; on-screen buttons on phone |
 
