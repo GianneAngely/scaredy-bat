@@ -100,7 +100,8 @@ try {
           const slow = Math.sign(state.vx) !== state.mx || Math.abs(state.vx) < 60, standing = Math.abs(state.vy) < 1 && Math.abs(state.vx) < 20;
           const flap = state.flap || (state.mx && state.t - lastFlap > (slow ? 0.45 : 0.9) && (state.wdy < 24 || standing));
           if (flap) {
-            const dir = Math.abs(state.wdx) > 20 ? state.mx : 0, x = Math.max(10, Math.min(W - 10, state.sx + dir * 160)), y = state.sy;
+            const dir = Math.abs(state.wdx) > 6 ? Math.sign(state.wdx) : 0, // tap on the side of the aim even when it is close (a 20 px dead zone left Pip bumping under the L15 shaft)
+            x = Math.max(10, Math.min(W - 10, state.sx + dir * 160)), y = state.sy;
             lastFlap = state.t;
             if (touch) { await touches("touchStart", [[x, y, 4]]); await sleep(30); await touches("touchEnd", []); } else { await mouse("mousePressed", x, y); await sleep(30); await mouse("mouseReleased", x, y); }
           }
