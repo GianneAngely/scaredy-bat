@@ -3,7 +3,7 @@
 // finger on the on-screen buttons, exactly like a player. Reports clear, stars, gems, bumps and time per level.
 // node tools/play-real.mjs <scheme keys|tap|drag> <WxH> <touch 0|1> <levels "1-20" or "3,7"> [timeoutSec] [shotDir]
 import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -11,9 +11,10 @@ const [scheme = "keys", size = "1280x720", touchArg = "0", lv = "1-20", tmo = "1
 const [W, H] = size.split("x").map(Number), touch = touchArg === "1";
 const levels = lv.includes("-") ? (([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))(lv.split("-").map(Number)) : lv.split(",").map(Number);
 const port = 9300 + Math.floor(Math.random() * 6000);
+const PROFILE = mkdtempSync(join(tmpdir(), "sbr-")); // throwaway Chrome profile, removed at the end
 const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", [
   "--headless=new", "--mute-audio", "--hide-scrollbars", "--allow-file-access-from-files", `--remote-debugging-port=${port}`,
-  `--user-data-dir=${mkdtempSync(join(tmpdir(), "sbr-"))}`, `--window-size=${W},${H}`, "about:blank",
+  `--user-data-dir=${PROFILE}`, `--window-size=${W},${H}`, "about:blank",
 ], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errors = [];
@@ -130,5 +131,5 @@ try {
     console.log(`${scheme} ${size}${touch ? " touch" : ""} L${level}: ${r.done ? "CLEAR" : "NOT CLEARED"} stars ${r.stars} gems ${r.gems}/3 bumps ${r.bumps} home ${r.home} game-time ${r.t}s pings ${r.pings}${errors.length ? " ERRORS " + errors.splice(0).join(" | ") : ""}`);
   }
   ws.close();
-} finally { chrome.kill(); }
+} finally { if (chrome.exitCode === null && chrome.signalCode === null) { chrome.kill(); await new Promise((r) => chrome.once("exit", r)); } rmSync(PROFILE, { recursive: true, force: true }); }
 process.exit(fails ? 1 : 0);

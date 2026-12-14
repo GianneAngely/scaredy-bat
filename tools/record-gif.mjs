@@ -1,7 +1,7 @@
 // Records the ?auto pilot playing a level in headless Chrome (muted) and writes frames for a GIF.
 // node tools/record-gif.mjs <level> <seconds> <outdir> [width x height] [startAt seconds]
 import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 const [level = "1", secs = "8", out = "frames", size = "960x540", startAt = "0"] = process.argv.slice(2);
@@ -9,7 +9,8 @@ const [width, height] = size.split("x").map(Number);
 mkdirSync(out, { recursive: true });
 const url = `file://${resolve(import.meta.dirname, "../index.html")}?mute&auto&level=${level}`;
 const port = 9300 + Math.floor(Math.random() * 500);
-const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--mute-audio", "--hide-scrollbars", "--allow-file-access-from-files", `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "sb-"))}`, `--window-size=${width},${height}`, "about:blank"], { stdio: "ignore" });
+const PROFILE = mkdtempSync(join(tmpdir(), "sb-")); // throwaway Chrome profile, removed at the end
+const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--mute-audio", "--hide-scrollbars", "--allow-file-access-from-files", `--remote-debugging-port=${port}`, `--user-data-dir=${PROFILE}`, `--window-size=${width},${height}`, "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
   let page;
@@ -33,4 +34,4 @@ try {
   }
   ws.close();
   console.log("frames", frames);
-} finally { chrome.kill(); }
+} finally { if (chrome.exitCode === null && chrome.signalCode === null) { chrome.kill(); await new Promise((r) => chrome.once("exit", r)); } rmSync(PROFILE, { recursive: true, force: true }); }

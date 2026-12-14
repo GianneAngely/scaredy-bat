@@ -1,7 +1,7 @@
 // Real-time headless check over the DevTools protocol (no server; file:// like a player double-clicking index.html).
 // node tools/check.mjs <query> <width>x<height> <waitMs> <out.png> [js expression]
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -11,9 +11,10 @@ const [width, height] = size.split("x").map(Number);
 // tests never make sound on the machine they run on: Chrome runs with --mute-audio and the game gets ?mute
 const url = query.startsWith("http") ? query : `file://${resolve(import.meta.dirname, "../index.html")}?mute${query ? `&${query}` : ""}`;
 const port = 9300 + Math.floor(Math.random() * 6000); // wide range: run-all starts several at once
+const PROFILE = mkdtempSync(join(tmpdir(), "ct-")); // throwaway Chrome profile, removed at the end
 const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", [
   "--headless=new", "--mute-audio", "--hide-scrollbars", "--allow-file-access-from-files", `--remote-debugging-port=${port}`,
-  `--user-data-dir=${mkdtempSync(join(tmpdir(), "ct-"))}`, `--window-size=${width},${height}`, "about:blank",
+  `--user-data-dir=${PROFILE}`, `--window-size=${width},${height}`, "about:blank",
 ], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -53,5 +54,5 @@ try {
   console.log("saved", out);
   ws.close();
 } finally {
-  chrome.kill();
+  if (chrome.exitCode === null && chrome.signalCode === null) { chrome.kill(); await new Promise((r) => chrome.once("exit", r)); } rmSync(PROFILE, { recursive: true, force: true });
 }

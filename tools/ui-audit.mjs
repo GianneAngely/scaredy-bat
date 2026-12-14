@@ -6,7 +6,7 @@
 // content likewise inside its area, and items pinned to screen edges must have the same margin on every side named.
 // node tools/ui-audit.mjs <outdir>
 import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -75,7 +75,8 @@ const MEASURE = `(() => {
 let bad = 0;
 const gapLog = [];
 const port = 9300 + Math.floor(Math.random() * 500);
-const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--mute-audio", "--hide-scrollbars", "--allow-file-access-from-files", `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "ua-"))}`, "about:blank"], { stdio: "ignore" });
+const PROFILE = mkdtempSync(join(tmpdir(), "ua-")); // throwaway Chrome profile, removed at the end
+const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--mute-audio", "--hide-scrollbars", "--allow-file-access-from-files", `--remote-debugging-port=${port}`, `--user-data-dir=${PROFILE}`, "about:blank"], { stdio: "ignore" });
 try {
   let page;
   for (let i = 0; i < 50 && !page; i++) { try { page = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === "page"); } catch { await sleep(200); } }
@@ -121,5 +122,5 @@ try {
   }
   ws.close();
   writeFileSync(join(out, "spacing-measurements.txt"), gapLog.join("\n") + "\n");
-} finally { chrome.kill(); }
+} finally { if (chrome.exitCode === null && chrome.signalCode === null) { chrome.kill(); await new Promise((r) => chrome.once("exit", r)); } rmSync(PROFILE, { recursive: true, force: true }); }
 process.exit(bad ? 1 : 0);

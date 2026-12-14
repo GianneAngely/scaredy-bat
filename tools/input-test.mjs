@@ -1,15 +1,16 @@
 // Real input check for the three control schemes: sends CDP key/mouse events to headless Chrome and reads the sim.
 // node tools/input-test.mjs
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const url = `file://${resolve(import.meta.dirname, "../index.html")}?go&mute`;
 const port = 9300 + Math.floor(Math.random() * 500);
+const PROFILE = mkdtempSync(join(tmpdir(), "sb-")); // throwaway Chrome profile, removed at the end
 const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", [
   "--headless=new", "--mute-audio", "--allow-file-access-from-files", `--remote-debugging-port=${port}`,
-  `--user-data-dir=${mkdtempSync(join(tmpdir(), "sb-"))}`, "--window-size=1280,720", "about:blank",
+  `--user-data-dir=${PROFILE}`, "--window-size=1280,720", "about:blank",
 ], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -117,6 +118,6 @@ try {
   check("pause: Esc pauses, Leave asks, Stay returns, Resume plays", p1.includes("Pause") && p2.includes("Confirm") && !p3.includes("Confirm") && p3.includes("Pause") && p4.active && !p4.paused, { p1, p2, p3, p4 });
   ws.close();
 } finally {
-  chrome.kill();
+  if (chrome.exitCode === null && chrome.signalCode === null) { chrome.kill(); await new Promise((r) => chrome.once("exit", r)); } rmSync(PROFILE, { recursive: true, force: true });
 }
 process.exit(fails ? 1 : 0);

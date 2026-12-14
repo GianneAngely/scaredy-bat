@@ -3,7 +3,7 @@
 // the last friend home, story panels survive a rotation, HD canvas, and no page errors anywhere.
 // node tools/edge-test.mjs [shotDir]
 import { spawn } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -11,9 +11,10 @@ const shots = process.argv[2] || "";
 if (shots) mkdirSync(shots, { recursive: true });
 const base = `file://${resolve(import.meta.dirname, "../index.html")}?mute`;
 const port = 9300 + Math.floor(Math.random() * 6000);
+const PROFILE = mkdtempSync(join(tmpdir(), "sbe-")); // throwaway Chrome profile, removed at the end
 const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", [
   "--headless=new", "--mute-audio", "--hide-scrollbars", "--allow-file-access-from-files", `--remote-debugging-port=${port}`,
-  `--user-data-dir=${mkdtempSync(join(tmpdir(), "sbe-"))}`, "--window-size=1280,720", "about:blank",
+  `--user-data-dir=${PROFILE}`, "--window-size=1280,720", "about:blank",
 ], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let fails = 0;
@@ -124,5 +125,5 @@ try {
 
   check("no page errors", errors.length === 0, errors);
   ws.close();
-} finally { chrome.kill(); }
+} finally { if (chrome.exitCode === null && chrome.signalCode === null) { chrome.kill(); await new Promise((r) => chrome.once("exit", r)); } rmSync(PROFILE, { recursive: true, force: true }); }
 process.exit(fails ? 1 : 0);
