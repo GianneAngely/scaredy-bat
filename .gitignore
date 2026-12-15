@@ -2,3 +2,13 @@ node_modules/
 .DS_Store
 itch/*.zip
 dist/
+# native builds (native/build-all.sh)
+native/node_modules/
+native/www/
+native/release/
+native/android/.gradle/
+native/android/build/
+native/android/app/build/
+native/scaredybat.jks
+native/keystore.properties
+native/smoke/

@@ -1,0 +1,8 @@
+{
+  "appId": "io.itch.gianneangely.scaredybat",
+  "appName": "Scaredy Bat",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#1c1f3a"
+  }
+}

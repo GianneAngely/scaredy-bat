@@ -1,0 +1,36 @@
+# Desktop builds (unsigned), run by build-all.sh. Outputs go to native/release, then get copied into ../dist.
+appId: io.itch.gianneangely.scaredybat
+productName: Scaredy Bat
+executableName: ScaredyBat
+directories:
+  output: release
+  buildResources: icons
+files:
+  - main.cjs
+  - icon.png
+  - www/**
+  - package.json
+  - "!node_modules/**"
+asar: true
+electronLanguages: [en, id]
+mac:
+  category: public.app-category.puzzle-games
+  icon: icons/icon.icns
+  target:
+    - target: zip
+      arch: [universal]
+  identity: null
+win:
+  icon: icons/icon.ico
+  target:
+    - target: zip
+      arch: [x64]
+  signAndEditExecutable: false
+linux:
+  icon: icon.png
+  category: Game
+  target:
+    - target: AppImage
+      arch: [x64]
+afterPack: afterPack.cjs
+artifactName: ScaredyBat-${os}-${arch}.${ext}

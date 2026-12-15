@@ -1,0 +1,21 @@
+{
+  "name": "scaredy-bat",
+  "productName": "Scaredy Bat",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Scaredy Bat: a cozy cave puzzle game.",
+  "author": "Gianne Angely",
+  "main": "main.cjs",
+  "scripts": {
+    "build": "sh build-all.sh",
+    "desktop": "electron main.cjs"
+  },
+  "devDependencies": {
+    "@capacitor/android": "9.1.0",
+    "@capacitor/cli": "9.1.0",
+    "@capacitor/core": "9.1.0",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "resedit": "3.1.1"
+  }
+}
