@@ -481,7 +481,8 @@
       this.shownAt = this.time.now;
       this.layout();
       // a slow push-in on every panel (not with reduce motion)
-      if (!SB.calm() && SB.vh() <= SB.vw() * 1.3) this.tweens.add({ targets: this.img, scale: this.img.scale * 1.05, duration: 6000, ease: "Sine.easeOut" });
+      // (not under a caption: the panel would grow toward it and off centre)
+      if (!SB.calm() && SB.vh() <= SB.vw() * 1.3 && !this.texts[k]) this.tweens.add({ targets: this.img, scale: this.img.scale * 1.05, duration: 6000, ease: "Sine.easeOut" });
     }
 
     advance() {

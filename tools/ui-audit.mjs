@@ -25,6 +25,7 @@ const SCREENS = {
   pause: ["go&level=19", "await sleep(800); SB.play.pauseGame(); await sleep(500);"],
   confirm: ["go&level=19", "await sleep(800); SB.play.pauseGame(); await sleep(400); SB.game.scene.getScene('Pause').leave(); await sleep(500);"],
   touch: ["go&level=4", "localStorage.setItem('scaredybat.scheme','keys'); SB.play.restart(); await sleep(1500);"],
+  tutorial: ["level=0&tutorial", "await sleep(700); SB.play.input.keyboard.emit('keydown', { key: 'x' }); await sleep(900);"],
   clear: ["go&level=0", "const w=SB.play.w; w.gems.forEach(g=>{g.seen=g.got=true}); w.friends.forEach(f=>{f.found=true;f.state='home'}); w.step(1/60,{}); await sleep(2600);"],
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

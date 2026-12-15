@@ -31,7 +31,7 @@
     const t = this.tut = { w, k: -1, moved: 0, seen: {}, last: { x: w.bat.x, y: w.bat.y } };
     const card = this.hud(SB.panel(this).setDepth(150));
     const text = this.hudText("", 28, INK).setDepth(151).setOrigin(0.5).setStroke(INK, 0).setAlign("center");
-    const step = this.hudText("", 18, "#7a6f8e").setDepth(151).setOrigin(0.5).setStroke(INK, 0);
+    const step = this.hudText("", 20, "#7a6f8e").setDepth(151).setOrigin(0.5).setStroke(INK, 0);
     const skip = this.hud(SB.button(this, "Skip tutorial", () => t.finish(), { size: 20, cream: true, minW: 120 }).setDepth(152));
     Object.assign(t, { card, text, step, skip });
     t.scheme = () => (scene.input2.scheme === "keys" && scene.input2.showButtons ? "keysTouch" : scene.input2.scheme);

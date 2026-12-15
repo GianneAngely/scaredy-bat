@@ -128,7 +128,7 @@
     // spacing checks for tools/ui-audit.mjs: equal margins to the screen edges, and the card padding
     spacing() {
       const out = [{ name: "hud", kind: "edges", parts: [[this.pauseBtn, "l"], [this.pauseBtn, "t"], [this.friendIcons[this.friendIcons.length - 1], "r"]] }];
-      if (this.input2.showButtons) out.push({ name: "touch", kind: "edges", parts: [[this.btnS.left[0], "l"], [this.btnS.left[0], "b"], [this.btnS.up[0], "r"], [this.btnS.up[0], "b"]] });
+      if (this.input2.showButtons) out.push({ name: "touch", kind: "edges", parts: [[this.btnS.left[0], "l"], [this.btnS.left[0], "b"], [this.btnS.down[0], "r"], [this.btnS.down[0], "b"]] });
       if (this.overlay && this.cardCheck) out.push(this.cardCheck);
       if (this.tut?.cardCheck) out.push(this.tut.cardCheck);
       return out;
@@ -216,7 +216,7 @@
 
     // on-screen buttons for the keys scheme on phones: Flow-made round buttons with a glyph
     placeButtons() {
-      const inp = this.input2, glyph = { left: "◀", right: "▶", up: "▲", ping: "" };
+      const inp = this.input2, glyph = { left: "◀", right: "▶", up: "▲", down: "▼", ping: "" };
       for (const b in glyph) {
         if (!this.btnS[b]) {
           const bg = this.hud(this.add.image(0, 0, b === "ping" ? "bell_on" : "btn_round").setDepth(99).setAlpha(0.8));
@@ -244,7 +244,7 @@
       ];
       if (def.tip) lines.push([def.tip, 26, INK]);
       // the side mission of every cave, said on its start card (and shown by the gem counter in the HUD)
-      lines.push([{ mission: `Side mission: find the ${this.w.gems.length} hidden gems (only a ping shows them)` }]);
+      lines.push([`Side mission: find the ${this.w.gems.length} hidden gems (only a ping shows them)`, 26, "#2a6f9e"]);
       if (this.levelIdx === 0) lines.push([`${SB.SCHEME_LABEL[this.input2.scheme]}`, 22, "#5d566e"]);
       lines.push([touch ? "tap to start" : "press any key to start", 26, "#c2367e"]);
       this.makeOverlay(lines, [], () => {
@@ -281,11 +281,6 @@
           const row = this.add.container(0, 0, [0, 1, 2].map((k) => { const im = this.add.image((k - 1) * 70, 0, k < item.stars ? "star_on" : "star_off"); return im.setScale(60 / im.height); })).setSize(210, 70).setDepth(201);
           row.list.forEach((im, k) => { const s1 = im.scale; im.setScale(0); this.tweens.add({ targets: im, scale: s1, delay: 300 + k * 260, duration: 420, ease: "Back.easeOut", onStart: () => k < item.stars && this.burst(im) }); });
           objs.push(row);
-        } else if (item.mission !== undefined) {
-          const t = this.add.text(14, 0, item.mission, { fontFamily: SB.FONT, fontSize: `${Math.round(24 * tk)}px`, fontStyle: "700", color: "#2a6f9e", align: "center", wordWrap: { width: 520 } }).setOrigin(0, 0.5);
-          const gi = this.add.image(0, 0, "d_crystal"); gi.setScale(32 / gi.height);
-          gi.setX(-(t.width + 14 + gi.displayWidth) / 2 + gi.displayWidth / 2); t.setX(gi.x + gi.displayWidth / 2 + 10);
-          objs.push(this.add.container(0, 0, [gi, t]).setSize(t.width + gi.displayWidth + 24, Math.max(38, t.height)).setDepth(201));
         } else if (item.check !== undefined) {
           const st = this.add.image(-12, 0, item.check ? "star_on" : "star_off"), t = this.add.text(12, 0, item.text, { fontFamily: SB.FONT, fontSize: `${Math.round(26 * tk)}px`, fontStyle: "700", color: INK }).setOrigin(0, 0.5);
           st.setScale(30 / st.height).setX(-t.width / 2 - 8);
@@ -540,14 +535,13 @@
       const w = this.w, b = w.bat, cam = this.cameras.main, T = SB.C.T, now = this.time.now, calm = SB.calm();
       const lights = w.lights();
       const lit = lights.some((l) => l.r > 120 && l.a > 0.3 && Math.hypot(l.x - b.x, l.y - b.y) < l.r * 0.7);
-      // Pip: flap frames, tilt with speed; scared (wrapped in his wings, shivering, a sweat drop) when it is dark
-      // and he is nearly still or a spider just showed up; a happy wiggle when a friend joins
+      // Pip: flap frames, tilt with speed; scared (wrapped in his wings, a sweat drop) for a moment after a spider,
+      // a bump or an empty bell; a happy wiggle when a friend joins
       this.pingT -= dt; this.happyT -= dt; this.scaredT -= dt;
       // Pip always flaps: slow wing beats while he hovers, faster when he flies. Flying sideways he turns his head
       // that way (3/4 art facing right, mirrored for left); hovering he faces the viewer
       const speed = Math.hypot(b.vx, b.vy), side = Math.abs(b.vx) > 60;
-      const still = speed < 45;
-      const scared = this.scaredT > 0 || (!lit && still && this.started && !this.tut);
+      const scared = this.scaredT > 0; // (a spider, a bump, no bells left) - otherwise he keeps flapping
       const beat = Math.floor(now / (speed > 60 ? 75 : 130)) % 4;
       const frame = (side ? ["pip_side_up", "pip_side_mid", "pip_side_down", "pip_side_mid"] : ["pip_up", "pip_mid", "pip_down", "pip_mid"])[calm ? 1 : beat];
       const tex = this.pingT > 0 ? "pip_ping" : this.happyT > 0 ? "pip_happy" : scared ? "pip_scared" : frame;
