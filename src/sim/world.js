@@ -246,6 +246,19 @@
       const vx0 = b.vx, vy0 = b.vy;
       const hit = this.move(b, dt, C.BAT_HW, C.BAT_HH);
       if ((hit.x && Math.abs(vx0) > 140) || (hit.y && vy0 < -150)) this.events.push({ type: "wall", x: b.x, y: b.y, dx: hit.x ? Math.sign(vx0) : 0, dy: hit.y ? Math.sign(vy0) : 0 });
+      // corner help: blocked by just the corner of a tile while flying into a gap, Pip slides around it
+      // (up to 16 px off), so he never sticks under a shaft or beside a doorway he nearly fits
+      if (st && (hit.x || hit.y)) {
+        const sy = st.ty !== undefined ? st.ty - b.y : st.y, sx = st.tx !== undefined ? st.tx - b.x : st.x;
+        const along = hit.y && Math.abs(sy) > 2 ? "y" : hit.x && Math.abs(sx) > 2 ? "x" : null;
+        if (along) {
+          const dir = Math.sign(along === "y" ? sy : sx);
+          for (let d = 1; d <= 16; d++) {
+            const s2 = [d, -d].find((o) => along === "y" ? !this.boxHits(b.x + o, b.y + dir * 3, C.BAT_HW, C.BAT_HH) && !this.boxHits(b.x + o, b.y, C.BAT_HW, C.BAT_HH) : !this.boxHits(b.x + dir * 3, b.y + o, C.BAT_HW, C.BAT_HH) && !this.boxHits(b.x, b.y + o, C.BAT_HW, C.BAT_HH));
+            if (s2 !== undefined) { const m = Math.sign(s2) * Math.min(Math.abs(s2), 180 * dt); if (along === "y") b.x += m; else b.y += m; break; }
+          }
+        }
+      }
       if (hit.x) b.vx = 0;
       if (hit.y) b.vy = 0;
       // the straw nest is solid for Pip (he never flies through it): push him out the shortest way

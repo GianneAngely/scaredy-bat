@@ -38,7 +38,7 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: Number(process.env.DPR || 2), mobile: touch });
   if (touch) await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 
-  const CODES = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, " ": 32, Enter: 13 };
+  const CODES = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, " ": 32, Enter: 13 };
   const key = (k, type) => send("Input.dispatchKeyEvent", { type, key: k, code: k === " " ? "Space" : k, windowsVirtualKeyCode: CODES[k], nativeVirtualKeyCode: CODES[k] });
   const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
   const touches = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id, radiusX: 8, radiusY: 8, force: 1 })) });
@@ -52,7 +52,7 @@ try {
     await ev(`localStorage.setItem('scaredybat.scheme','${scheme}')`).catch(() => {});
     await send("Page.navigate", { url });
     await sleep(400);
-    await ev(`localStorage.setItem('scaredybat.scheme','${scheme}')`);
+    await ev(`localStorage.setItem('scaredybat.scheme','${scheme}'); SB.save.setSeen('tutorial')`);
     await send("Page.navigate", { url });
     for (let i = 0; i < 60; i++) { await sleep(100); if (await ev("!!(window.SB&&SB.play&&SB.play.overlay)")) break; }
     // the start card: closed by a real tap / key, like a player
@@ -63,55 +63,47 @@ try {
     await sleep(300);
     await ev(`SB.__pilot = SB.autoPilot(SB.play.w)`);
     const t0 = Date.now();
-    let dbgT = -1, held = { left: false, right: false }, dragDown = false, lastFlap = 0, state = null, flips = 0, pings = 0;
-    const hold = { };   // touch ids per on-screen button
+    let dbgT = -1, held = { left: false, right: false, up: false, down: false }, dragDown = false, lastTap = -9, state = null, flips = 0, pings = 0;
+    const KEY = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown" };
     const release = async () => {
-      if (!touch && scheme === "keys") { for (const d of ["left", "right"]) if (held[d]) await key(d === "left" ? "ArrowLeft" : "ArrowRight", "keyUp"); }
+      if (!touch && scheme === "keys") { for (const d in KEY) if (held[d]) await key(KEY[d], "keyUp"); }
       if (dragDown) { if (touch) await touches("touchEnd", []); else await mouse("mouseReleased", 0, 0); }
       if (touch && scheme === "keys") await setT([]);
-      held = { left: false, right: false }; dragDown = false;
+      held = { left: false, right: false, up: false, down: false }; dragDown = false;
     };
     while (Date.now() - t0 < Number(tmo) * 1000) {
       state = await ev(`(()=>{const s=SB.play,w=s.w,c=s.cameras.main,b=w.bat;if(!s.started||s.overlay||w.done) return {done:w.done,overlay:!!s.overlay,t:w.t};
-        const it=SB.__pilot();const sx=(b.x-c.worldView.x)*c.zoom/SB.D,sy=(b.y-c.worldView.y)*c.zoom/SB.D;
-        return {t:w.t,mx:it.mx,flap:it.flap,ping:it.ping,ax:(it.aim.x-c.worldView.x)*c.zoom/SB.D,ay:(it.aim.y-c.worldView.y)*c.zoom/SB.D,sx,sy,face:b.face,vy:b.vy,vx:b.vx,wdx:it.aim.x-b.x,wdy:it.aim.y-b.y,btn:s.input2.btnPos,r:s.input2.btnR,paused:SB.game.scene.isPaused('Play')}})()`);
+        const it=SB.__pilot();const k=c.zoom/SB.D,sx=(b.x-c.worldView.x)*k,sy=(b.y-c.worldView.y)*k;
+        return {t:w.t,mx:it.mx,my:it.my,ping:it.ping,ax:(it.aim.x-c.worldView.x)*k,ay:(it.wantY-c.worldView.y)*k,sx,sy,face:b.face,vy:b.vy,vx:b.vx,btn:s.input2.btnPos,r:s.input2.btnR}})()`);
       if (!state || state.done) break;
       if (state.overlay) { await sleep(50); continue; }
       if (scheme === "keys" && !touch) {
-        for (const [d, k, want] of [["left", "ArrowLeft", state.mx < 0], ["right", "ArrowRight", state.mx > 0]]) {
-          if (want !== held[d]) { await key(k, want ? "keyDown" : "keyUp"); held[d] = want; }
+        // arrow keys held while the pilot wants that way (Pip flies on his own, the keys only steer)
+        for (const [d, want] of [["left", state.mx < 0], ["right", state.mx > 0], ["up", state.my < 0], ["down", state.my > 0]]) {
+          if (want !== held[d]) { await key(KEY[d], want ? "keyDown" : "keyUp"); held[d] = want; }
         }
-        if (state.flap) { await key("ArrowUp", "keyDown"); await key("ArrowUp", "keyUp"); }
         if (state.ping) { await key(" ", "keyDown"); await key(" ", "keyUp"); pings++; }
       } else if (scheme === "keys" && touch) {
-        // fingers on the on-screen buttons: one finger holds left/right, the other taps flap or the bell
-        const pts = [];
-        if (state.mx) pts.push([...state.btn[state.mx < 0 ? "left" : "right"], 1]);
-        const tapB = state.ping ? "ping" : state.flap ? "up" : null;
-        // (CDP cannot lift one of two fingers reliably, so the hold finger lifts for the 30 ms tap)
-        if (tapB) { pings += state.ping ? 1 : 0; await setT([]); await setT([[...state.btn[tapB], 2]]); await sleep(30); await setT([]); }
+        // one finger on the on-screen arrow the pilot wants most; the bell is tapped with a lift of that finger
+        // (CDP cannot lift one of two fingers reliably)
+        const d = Math.abs(state.ax - state.sx) * (state.mx ? 1 : 0) >= Math.abs(state.ay - state.sy) * (state.my ? 1 : 0) ? (state.mx < 0 ? "left" : state.mx > 0 ? "right" : null) : (state.my < 0 ? "up" : state.my > 0 ? "down" : null);
+        const pts = d ? [[...state.btn[d], 1]] : [];
+        if (state.ping) { pings++; await setT([]); await setT([[...state.btn.ping, 2]]); await sleep(30); await setT([]); }
         if (JSON.stringify(pts) !== JSON.stringify(cur)) { if (cur.length && pts.length) await setT([]); await setT(pts); }
       } else if (scheme === "tap") {
-        // tap on the side of Pip you want to go; hold to ping
+        // tap a point about two tiles ahead on the route (a player taps where Pip should go, ~2 taps a second);
+        // press and hold to ping
         if (state.ping) { await release(); const x = state.sx, y = Math.min(H - 20, state.sy + 120); if (touch) { await touches("touchStart", [[x, y, 3]]); await sleep(380); await touches("touchEnd", []); } else { await mouse("mousePressed", x, y); await sleep(380); await mouse("mouseReleased", x, y); } pings++; }
-        else {
-          // like a tap player: steering taps about once a second (faster against a headwind), none while heading
-          // down unless standing; a tap within 40 px of Pip flaps straight up
-          const slow = Math.sign(state.vx) !== state.mx || Math.abs(state.vx) < 60, standing = Math.abs(state.vy) < 1 && Math.abs(state.vx) < 20;
-          const flap = state.flap || (state.mx && state.t - lastFlap > (slow ? 0.45 : 0.9) && (state.wdy < 24 || standing));
-          if (flap) {
-            const dir = Math.abs(state.wdx) > 6 ? Math.sign(state.wdx) : 0, // tap on the side of the aim even when it is close (a 20 px dead zone left Pip bumping under the L15 shaft)
-            x = Math.max(10, Math.min(W - 10, state.sx + dir * 160)), y = state.sy;
-            lastFlap = state.t;
-            if (touch) { await touches("touchStart", [[x, y, 4]]); await sleep(30); await touches("touchEnd", []); } else { await mouse("mousePressed", x, y); await sleep(30); await mouse("mouseReleased", x, y); }
-          }
+        else if (state.t - lastTap > 0.5) {
+          lastTap = state.t;
+          const x = Math.max(10, Math.min(W - 10, state.ax)), y = Math.max(80, Math.min(H - 10, state.ay));
+          if (touch) { await touches("touchStart", [[x, y, 4]]); await sleep(30); await touches("touchEnd", []); } else { await mouse("mousePressed", x, y); await sleep(30); await mouse("mouseReleased", x, y); }
         }
       } else {
         // drag: hold a finger / the mouse out from Pip toward the aim point; a quick tap pings
         if (state.ping) { await release(); await tap(Math.min(W - 30, state.sx + 40), Math.min(H - 30, state.sy + 40)); pings++; }
         else {
-          let dx = state.ax - state.sx, dy = state.ay - state.sy;
-          if (state.flap) dy = Math.min(dy, -90);
+          const dx = state.ax - state.sx, dy = state.ay - state.sy;
           const len = Math.hypot(dx, dy) || 1, k = Math.max(100, len) / len;
           const x = Math.max(2, Math.min(W - 2, state.sx + dx * k)), y = Math.max(2, Math.min(H - 2, state.sy + dy * k));
           if (touch) await touches(dragDown ? "touchMove" : "touchStart", [[x, y, 5]]);
@@ -119,7 +111,7 @@ try {
           dragDown = true;
         }
       }
-      if (process.env.DEBUG && Math.floor(state.t) % 3 === 0 && Math.floor(state.t) !== dbgT) { dbgT = Math.floor(state.t); console.log("dbg", JSON.stringify({ t: state.t.toFixed(1), mx: state.mx, flap: state.flap, sx: state.sx | 0, sy: state.sy | 0, ax: state.ax | 0, ay: state.ay | 0, face: state.face, extra: await ev("JSON.stringify({line:SB.play.w.friends.map(f=>f.state+':'+(f.wait||'')+':'+(f.x|0)),bat:[SB.play.w.bat.x|0,SB.play.w.bat.y|0,SB.play.w.bat.vx|0]})") })); }
+      if (process.env.DEBUG && Math.floor(state.t) % 3 === 0 && Math.floor(state.t) !== dbgT) { dbgT = Math.floor(state.t); console.log("dbg", JSON.stringify({ t: state.t.toFixed(1), mx: state.mx, my: state.my, sx: state.sx | 0, sy: state.sy | 0, ax: state.ax | 0, ay: state.ay | 0, face: state.face, extra: await ev("JSON.stringify({line:SB.play.w.friends.map(f=>f.state+':'+(f.wait||'')+':'+(f.x|0)),bat:[SB.play.w.bat.x|0,SB.play.w.bat.y|0,SB.play.w.bat.vx|0]})") })); }
       await sleep(25);
     }
     await release();
