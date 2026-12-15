@@ -144,6 +144,15 @@
       d.tex.refresh();
     }
 
+    // the rock with its ink outline as a 2 px grid, so sprites can keep out of it (Play.nudge); ?audit also keeps the
+    // full-size mask for tools/overlap-audit.mjs
+    const lo = document.createElement("canvas"); lo.width = Math.ceil(W / 2); lo.height = Math.ceil(H / 2);
+    const lc = lo.getContext("2d"); lc.setTransform(0.5, 0, 0, 0.5, 0, 0); maskInto(lc, 9, solid); // (the ink outline + 3 px to spare)
+    const px = lc.getImageData(0, 0, lo.width, lo.height).data, art = new Uint8Array(lo.width * lo.height);
+    for (let i = 0; i < art.length; i++) art[i] = px[i * 4 + 3] > 128 ? 1 : 0;
+    const artAt = (x, y) => { const u = Math.floor(x / 2), v = Math.floor(y / 2); return u < 0 || v < 0 || u >= lo.width || v >= lo.height || art[v * lo.width + u] === 1; };
+    // where the drawn ground is above a floor tile's edge y at x (the outline bulges up to ~24 px above it)
+    const ground = (x, y) => { let g = y; while (g > y - 30 && artAt(x, g - 1)) g -= 2; return g; };
     // decor, kept away from gameplay things
     const busy = new Set(), mark = (x, y, w = 1) => { for (let dc = -w; dc <= w; dc++) busy.add(`${Math.floor(x / T) + dc},${Math.floor(y / T)}`); };
     mark(L.nest.x, L.nest.y - 1, 2); mark(L.start.x, L.start.y);
@@ -154,18 +163,29 @@
     for (let i = 0; i < L.mark.length; i++) if (L.mark[i]) { const c = i % L.w, r = Math.floor(i / L.w); busy.add(`${c},${r}`); busy.add(`${c},${r - 1}`); busy.add(`${c - 1},${r}`); busy.add(`${c + 1},${r}`); }
     L.dirt.forEach((i) => { const c = i % L.w, r = Math.floor(i / L.w); busy.add(`${c},${r - 1}`); busy.add(`${c - 1},${r}`); busy.add(`${c + 1},${r}`); });
     // decor is calmer than hazards: less saturated, a little darker
+    const decor = []; // (where each decor sprite went: tools/overlap-audit.mjs checks them)
+    // would a standing decor's upper half run into rock (a wall beside it, a low ceiling)? (sampled on a 24x24 grid)
+    const N = 24, crosses = (k, x, y, ax, ay, flip, kk) => {
+      const im = img(k), a = SB.ART[k], s = (a.h ? a.h / im.height : a.w / im.width) * kk, w = im.width * s, h = im.height * s;
+      const c = document.createElement("canvas"); c.width = c.height = N; const cx = c.getContext("2d"); cx.drawImage(im, 0, 0, N, N);
+      const d = cx.getImageData(0, 0, N, N).data, x0 = x - (flip ? 1 - ax : ax) * w, y0 = y - ay * h;
+      for (let v = 0; v < N * 0.55; v++) for (let u = 0; u < N; u++) if (d[(v * N + u) * 4 + 3] > 128 && artAt(x0 + ((flip ? N - 1 - u : u) + 0.5) * w / N, y0 + (v + 0.5) * h / N)) return true;
+      return false;
+    };
     const put = (k, x, y, ax, ay, flip, kk = 1) => {
+      if (k !== "d_moss" && k !== "d_cobweb" && crosses(k, x, y, ax, ay, flip, kk)) return;
       const im = img(k), a = SB.ART[k], s = (a.h ? a.h / im.height : a.w / im.width) * kk;
+      decor.push({ k, x: x - (flip ? 1 - ax : ax) * im.width * s, y: y - ay * im.height * s, w: im.width * s, h: im.height * s, flip });
       ctx.save(); ctx.translate(x, y); if (flip) ctx.scale(-1, 1);
       ctx.filter = k === "d_stalagmite" ? "saturate(0.15) brightness(0.72)" : k === "d_moss" ? "saturate(0.55) brightness(0.85)" : "saturate(0.7) brightness(0.9)";
       ctx.drawImage(im, -im.width * s * ax, -im.height * s * ay, im.width * s, im.height * s); ctx.restore();
     };
     const rand = rng(seed * 31 + 7), webs = area === 2 ? 0.8 : 0.25;
-    L.gems.forEach((g) => mark(g.x, g.y + T)); L.secrets.forEach((sec) => sec.cells.forEach((i) => busy.add(`${i % L.w},${Math.floor(i / L.w) - 1}`)));
+    L.gems.forEach((g) => { for (let dr = -1; dr <= 1; dr++) mark(g.x, g.y + dr * T, 1); }); L.secrets.forEach((sec) => sec.cells.forEach((i) => busy.add(`${i % L.w},${Math.floor(i / L.w) - 1}`)));
     for (let r = 1; r < L.h; r++) for (let c = 0; c < L.w; c++) {
       // floor: the rock tile below is solid, this one is air
       if (solid(c, r) && !solid(c, r - 1) && !busy.has(`${c},${r - 1}`)) {
-        const x = (c + 0.5) * T + (rand() - 0.5) * 14, y = r * T + 8, k = rand(), fl = rand() < 0.5, sz = 0.8 + rand() * 0.4;
+        const x = (c + 0.5) * T + (rand() - 0.5) * 14, y = ground(x, r * T) + 5, k = rand(), fl = rand() < 0.5, sz = 0.8 + rand() * 0.4; // (feet on the drawn ground)
         if (k < 0.1) put("d_stalagmite", x, y, 0.5, 0.94, fl, sz);
         else if (k < 0.2) put("d_shroom", x, y, 0.5, 0.92, fl, sz);
         else if (k < 0.56) put("d_moss", x, y, 0.5, 0.7, fl, sz);
@@ -187,7 +207,7 @@
       o.tex.refresh();
       chunks.push({ key: k, x: x / RES, y: y / RES });
     }
-    return { res: RES, chunks };
+    return { res: RES, chunks, decor, art: { w: lo.width, h: lo.height, d: art }, rock: new URLSearchParams(location.search).has("audit") ? mask(6, solid) : null };
   };
 })(window);
 

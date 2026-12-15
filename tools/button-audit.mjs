@@ -67,9 +67,13 @@ try {
   // ---- In a cave: HUD and shortcuts ----
   await t.press(`${S("Play")}.pauseBtn`);
   check("II opens the pause card and freezes the cave", (await active()).includes("Pause") && await t.ev(`${S("Play")}.scene.isPaused()`));
+  check("Pause Resume is the primary (teal) button, the rest cream", await t.ev(`(()=>{const b=${S("Pause")}.btns;return b[0].bg.texture.key==="btn_primary"&&b.slice(1).every((x)=>x.bg.texture.key==="btn_cream")})()`));
   await t.press(`${S("Pause")}.btns[0]`);
   check("Pause Resume plays on", await playing() && !(await active()).includes("Pause"));
   if (!touch) {
+    await t.key("Escape"); await sleep(400);
+    await t.key("Enter"); await sleep(400);
+    check("Pause Enter = Resume", await playing() && !(await active()).includes("Pause"));
     await t.key("Escape"); await sleep(400);
     check("Esc pauses", (await active()).includes("Pause"));
     await t.key("Escape"); await sleep(400);
@@ -169,16 +173,19 @@ try {
   // ---- Win card ----
   const win = async (lv) => { await t.go(`level=${lv}&go`); await sleep(900); await t.ev(`SB.save.setSeen('tutorial'); ${S("Play")}.w.done=true; ${S("Play")}.showClear(3)`); await sleep(900); };
   await win(0);
-  await t.press(`${S("Play")}.overlay.btns[0]`); await sleep(700);
+  // order Again | Next | Levels: Next in the middle is the main action (teal), the other two cream
+  check("win card order is Again | Next | Levels", (await t.ev(`${S("Play")}.overlay.btns.map((b)=>b.label.text).join("|")`)) === "Again|Next|Levels");
+  check("win card Next is the primary (teal) button, Again and Levels cream", await t.ev(`(()=>{const b=${S("Play")}.overlay.btns;return b[1].bg.texture.key==="btn_primary"&&b[0].bg.texture.key==="btn_cream"&&b[2].bg.texture.key==="btn_cream"&&(Math.abs(b[0].y-b[1].y)<2?b[0].x<b[1].x&&b[1].x<b[2].x:b[0].y<b[1].y&&b[1].y<b[2].y)})()`)); // (a row, or a column on phones: Next in the middle)
+  await t.press(`${S("Play")}.overlay.btns[1]`); await sleep(700);
   check("win card Next opens the next cave", await t.ev(`${S("Play")}.levelIdx`) === 1 && (await active()) === "Play", await active());
   await win(1);
-  await t.press(`${S("Play")}.overlay.btns[1]`); await sleep(700);
+  await t.press(`${S("Play")}.overlay.btns[0]`); await sleep(700);
   check("win card Again replays the same cave", await t.ev(`${S("Play")}.levelIdx`) === 1 && await t.ev(`${S("Play")}.w.t`) < 1.5 && !(await t.ev(`${S("Play")}.w.done`)));
   await win(1);
   await t.press(`${S("Play")}.overlay.btns[2]`); await sleep(700);
   check("win card Levels opens the cave list", (await active()) === "Select");
   await win(4);
-  await t.press(`${S("Play")}.overlay.btns[0]`); await sleep(700);
+  await t.press(`${S("Play")}.overlay.btns[1]`); await sleep(700);
   check("win card Next after the last cave of an area plays its story first", (await active()) === "Story" && await t.ev(`${S("Story")}.story`) === "area1");
   await t.press(`${S("Story")}.skip`); await sleep(900);
   check("that story's Skip goes on to the next cave", (await active()) === "Play" && await t.ev(`${S("Play")}.levelIdx`) === 5);
@@ -188,8 +195,8 @@ try {
     check("win card Enter = Next", await t.ev(`${S("Play")}.levelIdx`) === 3);
   }
   await win(19);
-  check("last cave's card says The end", await t.ev(`${S("Play")}.overlay.btns[0].label.text`) === "The end");
-  await t.press(`${S("Play")}.overlay.btns[0]`); await sleep(700);
+  check("last cave's card: Again | The end | Levels, The end the primary in the middle", (await t.ev(`${S("Play")}.overlay.btns.map((b)=>b.label.text).join("|")`)) === "Again|The end|Levels" && await t.ev(`${S("Play")}.overlay.btns[1].bg.texture.key`) === "btn_primary");
+  await t.press(`${S("Play")}.overlay.btns[1]`); await sleep(700);
   check("The end plays the ending story", (await active()) === "Story" && await t.ev(`${S("Story")}.story`) === "ending");
   for (let i = 0; i < 8 && (await active()) === "Story"; i++) { if (touch) await t.click(195, 300); else await t.key("Enter"); await sleep(600); }
   check("after the ending story: the cave list", (await active()) === "Select", await active());

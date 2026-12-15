@@ -110,11 +110,20 @@
   };
 
   // a doodle button: returns a container with .setScale/.setPosition; fn runs on tap
+  // a card's main action (opts.primary) is teal, the ping's colour: the Flow button recoloured, same ink outline;
+  // the other choices on that card are cream (opts.cream)
+  SB.primaryTex = function (scene) {
+    if (!scene.textures.exists("btn_primary")) {
+      const src = scene.textures.get("btn").getSourceImage(), c = scene.textures.createCanvas("btn_primary", src.width, src.height), x = c.getContext();
+      x.filter = "hue-rotate(110deg) brightness(0.92)"; x.drawImage(src, 0, 0); c.refresh();
+    }
+    return "btn_primary";
+  };
   SB.button = function (scene, label, fn, opts = {}) {
     const size = Math.round((opts.size || 30) * SB.textK());
     const t = scene.add.text(0, -size * 0.06, label, { fontFamily: SB.FONT, fontSize: `${size}px`, fontStyle: "700", color: "#1d1622" }).setOrigin(0.5);
     const w = Math.max(opts.minW || 0, t.width + size * 1.5), h = Math.max(size * 1.75, 50); // 50: a finger-sized target
-    const bg = SB.slice(scene, opts.cream ? "btn_cream" : "btn", w, h);
+    const bg = SB.slice(scene, opts.primary ? SB.primaryTex(scene) : opts.cream ? "btn_cream" : "btn", w, h);
     const c = scene.add.container(0, 0, [bg, t]).setSize(w, h).setInteractive({ useHandCursor: true });
     c.bg = bg; c.label = t;
     c.on("pointerdown", (p, x, y, e) => { e?.stopPropagation(); SB.audio.init(); SB.audio.play("click"); fn(); });

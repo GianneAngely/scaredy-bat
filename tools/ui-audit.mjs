@@ -30,7 +30,22 @@ const SCREENS = {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const MEASURE = `(() => {
-  const res = { small: [], tiny: [], overlap: [], spacing: [], gaps: [] }, boxes = [];
+  const res = { small: [], tiny: [], overlap: [], spacing: [], gaps: [], buttons: [] }, boxes = [];
+  // a card with a main action: exactly one primary (teal) button, on the win card in the middle; a button row is
+  // aligned (one centre line) with equal gaps
+  for (const sc of SB.game.scene.getScenes(true)) {
+    const bs = sc.overlay?.btns || (sc.scene.key === 'Pause' ? sc.btns : null);
+    if (!bs || !bs.length) continue;
+    const name = sc.scene.key + (sc.overlay ? ' card' : ''), prim = bs.filter((b) => b.bg.texture.key === 'btn_primary');
+    if (prim.length !== 1) res.buttons.push(name + ': ' + prim.length + ' primary buttons');
+    // (a row, a column or a grid: buttons in rows by their centre line; every row's gaps equal, columns line up)
+    const rows = [];
+    for (const b of bs) { const r = rows.find((q) => Math.abs(q[0].y - b.y) < 2); if (r) r.push(b); else rows.push([b]); }
+    if (sc.overlay && bs.length === 3 && prim[0] !== bs[1]) res.buttons.push(name + ': the primary is not in the middle');
+    const gaps = rows.flatMap((r) => r.slice(1).map((b, i) => SB.box(b).x - SB.box(r[i]).right));
+    if (gaps.length && Math.max(...gaps) - Math.min(...gaps) > 2) res.buttons.push(name + ': uneven gaps ' + gaps.map(Math.round).join('/'));
+    rows.forEach((r) => r.forEach((b, i) => { if (rows[0].length === r.length && Math.abs(b.x - rows[0][i].x) > 1) res.buttons.push(name + ': columns do not line up'); }));
+  }
   for (const sc of SB.game.scene.getScenes(true)) for (const c of sc.spacing?.() || []) {
     const W = SB.vw(), H = SB.vh(), r = (v) => Math.round(v);
     if (c.kind === 'edges') {
@@ -115,7 +130,7 @@ try {
       const r = JSON.parse(raw);
       const shot = await send("Page.captureScreenshot", { format: "png" });
       writeFileSync(join(out, `${scr}-${sname}.png`), Buffer.from(shot.result.data, "base64"));
-      const issues = [...errors.map((e) => "ERROR " + e), ...r.small.map((s) => "SMALL " + s), ...r.tiny.map((s) => "TINY " + s), ...r.overlap.map((s) => "OVERLAP " + s), ...r.spacing.map((s) => "SPACING " + s)];
+      const issues = [...errors.map((e) => "ERROR " + e), ...r.small.map((s) => "SMALL " + s), ...r.tiny.map((s) => "TINY " + s), ...r.overlap.map((s) => "OVERLAP " + s), ...r.spacing.map((s) => "SPACING " + s), ...r.buttons.map((s) => "BUTTONS " + s)];
       gapLog.push(`${scr}-${sname}: ${r.gaps.join(" | ")}`);
       if (issues.length) bad++;
       console.log(issues.length ? "FAIL" : "ok  ", `${scr}-${sname}`, issues.join(" | "));

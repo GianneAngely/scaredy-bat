@@ -12,6 +12,13 @@
     pip_side_up: {}, pip_side_mid: {}, pip_side_down: {},
     // friends, facing the viewer, feet at the bottom edge
     f_moley: { h: 46 }, f_ribbit: { h: 40 }, f_tiny: { h: 30 }, f_shelly: { h: 38 }, f_dusty: { h: 46 },
+    // their walk / hop / crawl / slide / fly cycles (Flow, 15 Dec): 3 frames each moving right (side, mirrored for left),
+    // toward the viewer (front) and away (back); every frame is as tall as the idle sprite, feet at the bottom edge
+    f_moley_side_1: { h: 46 }, f_moley_side_2: { h: 46 }, f_moley_side_3: { h: 46 }, f_moley_front_1: { h: 46 }, f_moley_front_2: { h: 46 }, f_moley_front_3: { h: 46 }, f_moley_back_1: { h: 46 }, f_moley_back_2: { h: 46 }, f_moley_back_3: { h: 46 },
+    f_ribbit_side_1: { h: 40 }, f_ribbit_side_2: { h: 40 }, f_ribbit_side_3: { h: 40 }, f_ribbit_front_1: { h: 40 }, f_ribbit_front_2: { h: 40 }, f_ribbit_front_3: { h: 40 }, f_ribbit_back_1: { h: 40 }, f_ribbit_back_2: { h: 40 }, f_ribbit_back_3: { h: 40 },
+    f_tiny_side_1: { h: 30 }, f_tiny_side_2: { h: 30 }, f_tiny_side_3: { h: 30 }, f_tiny_front_1: { h: 30 }, f_tiny_front_2: { h: 30 }, f_tiny_front_3: { h: 30 }, f_tiny_back_1: { h: 30 }, f_tiny_back_2: { h: 30 }, f_tiny_back_3: { h: 30 },
+    f_shelly_side_1: { h: 38 }, f_shelly_side_2: { h: 38 }, f_shelly_side_3: { h: 38 }, f_shelly_front_1: { h: 38 }, f_shelly_front_2: { h: 38 }, f_shelly_front_3: { h: 38 }, f_shelly_back_1: { h: 38 }, f_shelly_back_2: { h: 38 }, f_shelly_back_3: { h: 38 },
+    f_dusty_side_1: { h: 46 }, f_dusty_side_2: { h: 46 }, f_dusty_side_3: { h: 46 }, f_dusty_front_1: { h: 46 }, f_dusty_front_2: { h: 46 }, f_dusty_front_3: { h: 46 }, f_dusty_back_1: { h: 46 }, f_dusty_back_2: { h: 46 }, f_dusty_back_3: { h: 46 },
     // props and hazards
     nest: { w: 150 }, mush_off: { h: 56 }, mush_on: { h: 56 }, stal: { h: 46 }, spider: { h: 40 },
     drop: { h: 16 }, firefly: { h: 22 }, bridge_off: { w: 100 }, bridge_on: { w: 100 }, dirt: { w: 50 },

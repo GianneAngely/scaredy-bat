@@ -100,7 +100,7 @@ level(0, "Two Friends", 3, {1: "ribbit", 2: "moley"}, W=52, H=16, base_floor=13,
       ceil=[(28, 34, 6)],
       rock=[(39, 7, 42, 8)], air=[(30, 4, 32, 5)], secret=[(30, 6, 32, 6)],
       put=[(5, 9, "P"), (4, 12, "N"), (19, 10, "1"), (48, 12, "2"), (31, 12, "M"), (10, 3, "v"), (26, 3, "v"), (37, 3, "v"), (41, 3, "v"),
-           (31, 4, "g"), (40, 6, "g"), (10, 14, "g")])
+           (31, 4, "g"), (40, 6, "g"), (44, 11, "g")])
 
 level(0, "Down the Burrow", 3, {1: "moley"}, W=24, H=30, base_floor=27, base_ceil=1,
       tip="The way down is hidden. Ping the walls to find it.",
@@ -131,7 +131,7 @@ level(1, "Drip Drop", 3, {1: "shelly"}, W=46, H=16, base_floor=13, base_ceil=2,
 level(1, "High Road, Low Road", 3, {1: "ribbit", 2: "shelly"}, W=54, H=20, base_floor=17, base_ceil=2,
       tip="Two ways through. The high road is dry, the low road is wet.",
       floor=[(20, 34, 18)], wet=[(21, 17, 33, 17)],
-      rock=[(14, 10, 40, 11)], air=[(24, 12, 30, 12), (45, 3, 49, 4)],
+      rock=[(14, 10, 40, 11)], air=[(24, 12, 30, 12), (45, 3, 49, 4), (52, 3, 52, 5)],
       ceil=[(44, 50, 5)], secret=[(46, 5, 48, 5)],
       put=[(5, 13, "P"), (4, 16, "N"), (27, 9, "1"), (48, 16, "2"), (10, 16, "M"), (44, 16, "M"),
            (18, 3, "d"), (27, 3, "d"), (36, 3, "d"), (24, 13, "d"), (30, 13, "d"), (9, 3, "v"),
@@ -209,14 +209,14 @@ level(2, "Spider Show-off", 4, {1: "tiny", 2: "dusty", 3: "ribbit"}, W=56, H=26,
 # against each other. Test: the whole cave, every friend.
 level(3, "Breezy Hall", 3, {1: "moley"}, W=52, H=16, base_floor=13, base_ceil=2,
       tip="Gusts push Pip. Wait for the wind to rest.",
-      floor=[(22, 27, 12)], rock=[(43, 8, 44, 12), (46, 3, 49, 5)], dirt=[(43, 11, 44, 12)], air=[(47, 3, 48, 4)], secret=[(46, 4, 46, 4)],
+      floor=[(22, 27, 12)], rock=[(43, 8, 44, 12), (46, 3, 49, 5)], dirt=[(43, 11, 44, 12)], air=[(47, 3, 48, 4)], secret=[(46, 3, 46, 4)],
       wind=[(16, 3, 33, 12, "<")],
       put=[(5, 9, "P"), (4, 12, "N"), (47, 12, "1"), (25, 11, "M"), (12, 3, "v"), (38, 3, "v"),
            (47, 3, "g"), (30, 3, "g"), (40, 12, "g")])
 
 level(3, "The Chimney", 3, {1: "dusty"}, W=20, H=34, base_floor=31, base_ceil=1,
       tip="Ride the updraft to the top of the chimney.",
-      rock=[(2, 8, 8, 9), (12, 15, 17, 18), (2, 22, 8, 23)], air=[(14, 17, 17, 17)], secret=[(12, 17, 13, 17)],
+      rock=[(2, 8, 8, 9), (12, 15, 17, 18), (2, 22, 8, 23)], air=[(14, 16, 17, 17)], secret=[(12, 16, 13, 17)],
       wind=[(9, 2, 17, 28, "^")],
       put=[(5, 29, "P"), (4, 30, "N"), (14, 4, "1"), (5, 21, "M"), (15, 14, "f"), (4, 7, "s"), (15, 24, "s"),
            (16, 17, "g"), (3, 12, "g"), (6, 5, "g")])
@@ -234,7 +234,7 @@ level(3, "Gusty Garden", 4, {1: "ribbit", 2: "tiny", 3: "dusty"}, W=40, H=30, ba
       tip="Two shafts, two tunnels. Ride the updraft, mind the headwind.",
       floor=[(18, 19, 29)], bridge=[(18, 27, 19, 27)],
       rock=[(10, 2, 29, 13), (10, 17, 29, 23), (33, 8, 37, 8)],
-      air=[(20, 17, 23, 18), (14, 5, 17, 7)], web=[(20, 16, 20, 18)], secret=[(10, 6, 13, 6)],
+      air=[(20, 17, 23, 18), (14, 5, 17, 7)], web=[(20, 16, 20, 18)], secret=[(10, 5, 13, 6)],
       wind=[(30, 9, 37, 26, "^"), (10, 24, 29, 26, "<")],
       put=[(5, 22, "P"), (5, 26, "N"), (35, 7, "1"), (22, 18, "2"), (6, 4, "3"), (25, 16, "M"), (34, 26, "M"),
            (5, 12, "s"), (34, 18, "s"), (15, 14, "v"), (31, 2, "d"), (8, 8, "f"),

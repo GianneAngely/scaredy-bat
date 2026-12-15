@@ -377,7 +377,7 @@
       this.makeCard();
       this.head = txt(this, "Paused", 56, "#f6c445");
       this.btns = [
-        SB.button(this, "Resume", () => this.resume(), { size: 34, minW: 240 }),
+        SB.button(this, "Resume", () => this.resume(), { size: 34, minW: 240, primary: true }),
         SB.button(this, "Restart", () => { this.scene.stop(); this.scene.get("Play").restart(); }, { size: 30, minW: 240, cream: true }),
         SB.button(this, "Settings", () => { this.scene.pause(); this.scene.launch("Settings", { from: "Pause" }); }, { size: 30, minW: 240, cream: true }),
         SB.button(this, "Leave level", () => this.leave(), { size: 30, minW: 240, cream: true }),
@@ -385,6 +385,7 @@
       this.hint = ink(this, "Esc / P: resume   R: restart", 24, false);
       this.key("ESC", () => this.resume());
       this.key("P", () => this.resume());
+      this.key("ENTER", () => this.resume()); // (Resume is the card's main action)
       this.key("R", () => { this.scene.stop(); this.scene.get("Play").restart(); });
       this.events.on("resume", () => this.layout());
       this.layout();

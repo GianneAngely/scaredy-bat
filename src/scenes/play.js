@@ -10,6 +10,51 @@
   const AREA_END = { 4: "area1", 9: "area2", 14: "area3", 19: "ending" };
   const DANGER = 0xff4f9a; // every hazard glows this pink; nothing else in the cave does
   const INK = "#1d1622";
+  // the nest picture's bowl: its inner lip is an ellipse (fractions of the picture: centre, half width, half height,
+  // measured on assets/art/nest.png); nestLipY(u) is the lip's lower edge at u across the picture (0..1), as a
+  // fraction of the picture's height. The front rim is everything below that edge (its ink line included).
+  const LIP = { cx: 0.4897, cy: 0.3593, a: 0.3075, b: 0.1481 };
+  const nestLipY = (u) => { const q = (u - LIP.cx) / LIP.a; return LIP.cy + (Math.abs(q) < 1 ? LIP.b * Math.sqrt(1 - q * q) : 0); };
+  // the glow mushroom's stem (mush_on, below its cap), as its own texture for the bridges' stems
+  const stemTex = (scene) => {
+    if (scene.textures.exists("bridge_stem")) return "bridge_stem";
+    const src = scene.textures.get("mush_on").getSourceImage(), sx = src.width / 227, sy = src.height / 250;
+    const c = document.createElement("canvas");
+    c.width = Math.round(70 * sx); c.height = Math.round(95 * sy);
+    c.getContext("2d").drawImage(src, 72 * sx, 155 * sy, c.width, c.height, 0, 0, c.width, c.height);
+    scene.textures.addCanvas("bridge_stem", c);
+    return "bridge_stem";
+  };
+  // a texture at most n px big as an alpha grid (cached), and the outline of its opaque part as points (fractions of
+// its width and height): what Play.nudge tests against the solid art
+const ALL_DIRS = [...Array(16)].map((_, a) => [Math.cos((a * Math.PI) / 8), Math.sin((a * Math.PI) / 8)]), UP_DIRS = [[0, -1]], SIDE_DIRS = [[1, 0], [-1, 0]];
+const alphas = {}, rims = {};
+const alphaOf = (scene, key, n = 64, frame) => {
+  const id = key + "@" + n + "@" + (frame ?? "");
+  if (alphas[id]) return alphas[id];
+  const f = scene.textures.getFrame(key, frame), k = n / Math.max(f.cutWidth, f.cutHeight);
+  const w = Math.max(2, Math.round(f.cutWidth * k)), h = Math.max(2, Math.round(f.cutHeight * k)), c = document.createElement("canvas");
+  c.width = w; c.height = h; const x = c.getContext("2d"); x.drawImage(f.source.image, f.cutX, f.cutY, f.cutWidth, f.cutHeight, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, a = new Uint8Array(w * h);
+  for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] > 128 ? 1 : 0;
+  return (alphas[id] = { w, h, a });
+};
+const rimOf = (scene, key) => {
+  if (rims[key]) return rims[key];
+  const A = alphaOf(scene, key, 40), on = (u, v) => u >= 0 && v >= 0 && u < A.w && v < A.h && A.a[v * A.w + u], out = [];
+  for (let v = 0; v < A.h; v++) for (let u = 0; u < A.w; u++) if (on(u, v) && !(on(u - 1, v) && on(u + 1, v) && on(u, v - 1) && on(u, v + 1))) out.push([(u + 0.5) / A.w, (v + 0.5) / A.h]);
+  return (rims[key] = out);
+};
+const nestFront = (scene) => {
+    if (scene.textures.exists("nest_front")) return "nest_front";
+    const src = scene.textures.get("nest").getSourceImage(), c = document.createElement("canvas");
+    c.width = src.width; c.height = src.height;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(src, 0, 0);
+    for (let x = 0; x < c.width; x++) ctx.clearRect(x, 0, 1, Math.max(0, nestLipY(x / c.width) * c.height - 4));
+    scene.textures.addCanvas("nest_front", c);
+    return "nest_front";
+  };
 
   class Play extends Phaser.Scene {
     constructor() { super("Play"); }
@@ -24,27 +69,44 @@
       const w = this.w = new SB.World(def), L = w.L, T = SB.C.T;
       SB.play = this;
       Object.assign(this, { acc: 0, freezeT: 0, flapT: 0, happyT: 0, scaredT: 0, pingT: 0, hudObjs: [], overlay: null, dark: null, sq: { x: 1, y: 1 } });
-      const cave = SB.drawCave(this, "cave", L, this.levelIdx + 1, def.area), k = 1 / cave.res;
+      const cave = this.cave = SB.drawCave(this, "cave", L, this.levelIdx + 1, def.area), k = 1 / cave.res;
       for (const c of cave.chunks) this.add.image(c.x, c.y, c.key).setOrigin(0).setScale(k).setDepth(0);
       // secret walls look like rock until a ping finds them
       this.secretS = w.secrets.map((s, i) => { const d = this.textures.get(`cave_s${i}`).customData; return this.add.image(d.ox, d.oy, `cave_s${i}`).setOrigin(0).setScale(k).setDepth(1); });
-      SB.fit(this.add.image(L.nest.x, L.nest.y + 8, "nest").setOrigin(0.5, 0.78).setDepth(4));
-      this.mush = w.mushrooms.map((m) => SB.fit(this.add.image(m.x, m.y + 4, "mush_off").setOrigin(0.5, 1).setDepth(3)));
+      // the nest: its whole picture behind whoever sits in it, and its front rim (the straw below the bowl's lip, cut
+      // from the same picture) in front of them, so friends and Pip sit inside the bowl. It grows with the friends.
+      this.nestBack = SB.fit(this.add.image(L.nest.x, L.nest.y + 8, "nest").setOrigin(0.5, 0.78).setDepth(4), "nest", L.nest.k || 1);
+      this.nestFront = this.add.image(L.nest.x, L.nest.y + 8, nestFront(this)).setOrigin(0.5, 0.78).setScale(this.nestBack.scale).setDepth(4.6);
+      // glow mushrooms: foot on the drawn ground, moved a little sideways if a wall's outline would cut into the cap
+      this.mush = w.mushrooms.map((m) => {
+        const o = SB.fit(this.add.image(m.x, this.groundY(m.x, m.y) + 6, "mush_off").setOrigin(0.5, 1).setDepth(3)), art = (x, y) => this.rockAt(x, y);
+        const A = alphaOf(this, "mush_off"), cap = (dx) => { for (let v = 0; v < A.h / 2; v++) for (let u = 0; u < A.w; u++) if (A.a[v * A.w + u] && art(o.x + dx - o.displayWidth / 2 + ((u + 0.5) / A.w) * o.displayWidth, o.y - o.displayHeight + ((v + 0.5) / A.h) * o.displayHeight)) return true; return false; };
+        const dx = [0, -6, 6, -12, 12, -18, 18].find((d) => !cap(d)) ?? 0;
+        return o.setX(m.x + dx).setY(this.groundY(m.x + dx, m.y) + 6);
+      });
       // soft dirt: frames of the quilted soil texture, one per tile
       this.dirtS = new Map(L.dirt.map((i) => [i, this.add.image((i % L.w) * T - 20, Math.floor(i / L.w) * T - 20, "cave_dirt", `d${i}`).setOrigin(0).setScale(k).setDepth(2)]));
       // wet puddles: a three-slice of the Flow puddle (round ends, the middle stretched along the run)
+      this.puddleS = []; this.webS = []; this.stemS = []; // (tools/overlap-audit.mjs checks these)
       for (const run of runs(L, SB.MARK.WET).filter((r) => w.solidAt(r.c0, r.r1 + 1))) {
         // lies on the floor: centred on the floor's ink line (the rock blobs reach ~10 px above the tile edge)
         const src = this.textures.get("puddle").getSourceImage(), k = 16 / src.height, wpx = (run.c1 - run.c0 + 1) * T + 8;
-        this.add.nineslice((run.c0 + run.c1 + 1) / 2 * T, (run.r1 + 1) * T - 9, "puddle", undefined, wpx / k, src.height, src.width * 0.28, src.width * 0.28, 0, 0).setScale(k).setOrigin(0.5, 0.5).setDepth(3);
+        this.puddleS[this.puddleS.length] = this.add.nineslice((run.c0 + run.c1 + 1) / 2 * T, (run.r1 + 1) * T - 9, "puddle", undefined, wpx / k, src.height, src.width * 0.28, src.width * 0.28, 0, 0).setScale(k).setOrigin(0.5, 0.5).setDepth(3);
       }
       // web strands: the Flow strand repeated down the run (never stretched)
       for (const run of runs(L, SB.MARK.WEB, true)) {
         const src = this.textures.get("web").getSourceImage(), k = SB.ART.web.w / src.width;
-        this.add.tileSprite((run.c0 + 0.3) * T, run.r0 * T - 10, SB.ART.web.w, (run.r1 - run.r0 + 1) * T + 14, "web").setTileScale(k, k).setOrigin(0.5, 0).setDepth(3);
+        this.webS[this.webS.length] = this.add.tileSprite((run.c0 + 0.3) * T, run.r0 * T - 10, SB.ART.web.w, (run.r1 - run.r0 + 1) * T + 14, "web").setTileScale(k, k).setOrigin(0.5, 0).setDepth(3);
       }
+      // mushroom bridges: the cap over the gap, on a stem that grows from the gap's floor (the stem is cut from the
+      // glow mushroom's own stem, its middle stretched; tucked under the cap, its foot a little into the floor)
       this.bridgeS = w.bridges.map((b) => {
         const n = b.cells.length, img = this.add.image(b.x, b.y - 8, "bridge_off").setOrigin(0.5, 0.25).setDepth(3);
+        const r = Math.floor(b.cells[0] / L.w), c = b.cells[Math.floor((n - 1) / 2)] % L.w;
+        let fr = r + 1;
+        while (fr < L.h && !w.solidAt(c, fr)) fr++;
+        const top = r * T + SB.C.CAP_BOT - 8, len = fr * T - 4 - top, st = this.textures.get(stemTex(this)).getSourceImage(), k = 26 / st.width;
+        this.stemS[this.stemS.length] = this.add.nineslice(b.x, top, "bridge_stem", undefined, st.width, Math.max(st.height, len / k), 0, 0, 12, 44).setOrigin(0.5, 0).setScale(k).setDepth(2.9);
         return img.setScale(((n + 0.7) * T) / img.width);
       });
       const glow = (o) => { o.preFX?.setPadding(10); o.preFX?.addGlow(DANGER, 3, 0, false, 0.1, 8); return o; };
@@ -53,9 +115,11 @@
       this.spiderS = w.spiders.map((s) => glow(SB.fit(this.add.image(s.x, s.y, "spider").setDepth(7))));
       this.dripS = L.drips.map((d) => glow(SB.fit(this.add.image(d.x, d.y0 + 2, "drop").setOrigin(0.5, 0.2).setDepth(6))));
       this.dropS = [];
-      this.gemS = w.gems.map((g) => { const im = SB.fit(this.add.image(g.x, g.y, "d_crystal").setDepth(24).setVisible(false)); im.preFX?.setPadding(10); im.preFX?.addGlow(0xbfeaff, 2, 0, false, 0.1, 8); return im; });
+      // gems grow out of the rock (see snapGems in world.js): base on the surface, pointing away from it; a faint glow
+      this.gemS = w.gems.map((g) => { const im = SB.fit(this.add.image(g.bx, g.by, "d_crystal").setOrigin(0.5, 0.94).setAngle(g.dir * 90).setDepth(24).setVisible(false)); im.preFX?.setPadding(8); im.preFX?.addGlow(0xbfeaff, 1.2, 0, false, 0.1, 6); return im; });
       this.friendS = w.friends.map((f) => SB.fit(this.add.image(f.x, f.y + SB.C.F_HH, `f_${f.kind}`).setOrigin(0.5, 1).setDepth(5).setVisible(false)));
       this.friendBorn = w.friends.map(() => -9); // when each friend was found (for its happy bounce)
+      this.homeOrder = []; this.homeFrom = []; this.nudges = {}; // who came home in which order, and where each hopped in from
       this.bubbles = w.friends.map(() => this.add.text(0, 0, "?", { fontFamily: SB.FONT, fontSize: "30px", fontStyle: "700", color: "#fff3dc", stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(41).setVisible(false));
       this.flyS = w.fireflies.map((f) => SB.fit(this.add.image(f.x, f.y, "firefly").setDepth(26)));
       // a soft light behind Pip keeps the dark bat readable on the dark cave
@@ -266,7 +330,7 @@
         [{ check: true, text: "everyone home" }],
         [{ check: got === w.gems.length, text: `gems found ${got}/${w.gems.length}` }],
         [{ check: w.bumps === 0, text: w.bumps ? `bumps ${w.bumps}` : "no bumps" }],
-      ], [[last ? "The end" : "Next", next], ["Again", () => this.restart()], ["Levels", () => this.scene.start("Select")]]);
+      ], [["Again", () => this.restart()], [last ? "The end" : "Next", next, true], ["Levels", () => this.scene.start("Select")]]); // (Next: the main action, in the middle)
     }
 
     // a centred card: text lines, a star row, check rows, and a row (or column, when narrow) of buttons;
@@ -293,7 +357,9 @@
           t.baseSize = size * tk; texts.push(t); objs.push(t);
         }
       }
-      const btns = buttons.map(([label, fn]) => SB.button(this, label, () => { close(); fn(); }, { size: 30, minW: 150 }).setDepth(202));
+      // buttons: [label, fn, primary]; the primary one (teal) is the main action and what Enter picks, the others are cream
+      const btns = buttons.map(([label, fn, primary]) => SB.button(this, label, () => { close(); fn(); }, { size: 30, minW: 150, primary, cream: !primary }).setDepth(202));
+      const main = buttons.find((b) => b[2]) || buttons[0];
       [...objs, card, ...btns].forEach((o) => this.hud(o));
       const ov = this.overlay = {
         btns, // (tools/button-audit.mjs presses these)
@@ -335,7 +401,7 @@
       const anyClose = () => { if (!buttons.length) close(); };
       const keyClose = (e) => {
         if (!buttons.length) return close();
-        if (e.key === "Enter" || e.key === " ") { close(); buttons[0][1](); }
+        if (e.key === "Enter" || e.key === " ") { close(); main[1](); }
       };
       this.time.delayedCall(buttons.length ? 600 : 150, () => { this.input.on("pointerdown", anyClose); this.input.keyboard.on("keydown", keyClose); });
     }
@@ -402,7 +468,7 @@
             if (!this.tut && (this.levelIdx < 5 || !this.sniffed)) { this.pop("sniff…?", e.x, e.y - 40, "#c9c2dc", 22); this.showHint(); }
             this.sniffed = true; SB.audio.squeak(f.kind, 0.35); break;
           case "join": this.happy(e); this.iconPop(fi); if (this.levelIdx === 0 && !this.nestHinted && !this.tut) { this.nestHinted = true; this.showHint("now lead her home to the glowing nest"); } for (let k = 0; k < 3; k++) this.time.delayedCall(k * 120, () => this.pop("♥", e.x + (k - 1) * 16, e.y - 30, "#ff6fb5", 26)); break;
-          case "home": this.happy(e); this.iconPop(fi); this.pop("home!", e.x, e.y - 40, "#3fc5b2"); this.fx(this.confetti, 24, w.L.nest.x, w.L.nest.y - T * 0.6); break;
+          case "home": this.homeOrder.push(fi); this.homeFrom[fi] = [f.x, f.y + SB.C.F_HH, this.time.now]; this.happy(e); this.iconPop(fi); this.pop("home!", e.x, e.y - 40, "#3fc5b2"); this.fx(this.confetti, 24, w.L.nest.x, w.L.nest.y - T * 0.6); break;
           case "mushroom": this.happy(e); this.pop("bells ring again!", e.x, e.y - 70, "#f6c445", 22); this.fx(this.sparks, 12, e.x, e.y - 30); this.bellPop(); break;
           case "spider": if (w.t - (this.eekT ?? -9) > 1) { this.eekT = w.t; this.pop("eek!", w.bat.x, w.bat.y - 34, "#ff6fb5"); SB.audio.squeak("pip"); this.scaredT = 0.8; } break;
           case "bump": this.bumped(e); break;
@@ -505,6 +571,58 @@
       }
     }
 
+    // a friend's width in the world as it stands (its idle picture at its in-game height)
+    friendW(i) { const key = `f_${this.w.friends[i].kind}`, src = this.textures.get(key).getSourceImage(); return src.width * SB.ART[key].h / src.height; }
+
+    // world y of the nest bowl's front lip at world x (where the front rim starts)
+    nestLip(x) {
+      const nb = this.nestBack, top = nb.y - nb.displayHeight * nb.originY;
+      return top + nestLipY((x - (nb.x - nb.displayWidth / 2)) / nb.displayWidth) * nb.displayHeight;
+    }
+
+    // Sprites never sink into solid art. The sim collides on the tile grid, while the rock's drawn outline bulges up to
+    // about 20 px past the tiles and a sprite is wider than its box, so each character's sprite is moved out of the art
+    // by the smallest offset that clears it (tried only along dirs, up to 30 px; it stays nearest its last one, so it
+    // does not jitter). Solid art: the rock with its ink outline, soft dirt, the mushroom bridges' caps, the nest (for
+    // whoever is in front of it). Glow mushrooms and bridge stems are scenery: everyone passes in front of them.
+    // world y of the drawn ground above a floor tile's top edge y at x (the rock's outline bulges up to ~24 px above it)
+    groundY(x, y) { const A = this.cave.art; let g = y; while (g > y - 30 && A.d[Math.floor((g - 1) / 2) * A.w + Math.floor(x / 2)]) g -= 2; return g; }
+    rockAt(x, y) { const A = this.cave.art, u = Math.floor(x / 2), v = Math.floor(y / 2); return u < 0 || v < 0 || u >= A.w || v >= A.h || A.d[v * A.w + u] === 1; }
+    solidArt(withNest) {
+      // (each stretched 2 px out on every side: a little room to spare, like the rock's)
+      const box = (o) => { const b = o.getBounds(); return [b.x - 2, b.y - 2, b.right + 2, b.bottom + 2, alphaOf(this, o.texture.key, 128, o.frame.name === "__BASE" ? undefined : o.frame.name), o.flipX]; };
+      // (soft dirt until it is dug; secret walls are not solid: everyone may pass them, that is the secret)
+      const props = [...this.bridgeS, ...[...this.dirtS.values()].filter((o) => o.visible && o.alpha > 0.5)].map(box);
+      if (withNest) props.push(box(this.nestBack));
+      return (x, y) => {
+        if (this.rockAt(x, y)) return true;
+        for (const [x0, y0, x1, y1, P, f] of props) if (x >= x0 && x < x1 && y >= y0 && y < y1) {
+          const pu = Math.floor(((x - x0) / (x1 - x0)) * P.w), pv = Math.floor(((y - y0) / (y1 - y0)) * P.h);
+          if (P.a[pv * P.w + (f ? P.w - 1 - pu : pu)]) return true;
+        }
+        return false;
+      };
+    }
+    nudge(o, id, dirs, art) {
+      const pts = rimOf(this, o.texture.key), W = o.displayWidth, H = o.displayHeight, f = o.flipX;
+      const x0 = o.x - o.originX * W, y0 = o.y - o.originY * H, prev = this.nudges[id] || [0, 0];
+      const hits = (dx, dy) => { let n = 0; for (const [u, v] of pts) if (art(x0 + dx + (f ? 1 - u : u) * W, y0 + dy + v * H)) n++; return n; };
+      const clear = (dx, dy) => { for (const [u, v] of pts) if (art(x0 + dx + (f ? 1 - u : u) * W, y0 + dy + v * H)) return false; return true; };
+      let best = [0, 0], ok = true;
+      if (!clear(0, 0)) {
+        let bs = Infinity, least = Infinity;
+        for (let r = 2; r <= 30 && r < bs; r += 2) for (const [ux, uy] of dirs) {
+          const dx = ux * r, dy = uy * r, sc = r + 0.5 * Math.hypot(dx - prev[0], dy - prev[1]);
+          if (sc < bs && clear(dx, dy)) { bs = sc; best = [dx, dy]; }
+        }
+        if (bs === Infinity) ok = false;
+        if (!ok) for (let r = 2; r <= 30; r += 2) for (const [ux, uy] of dirs) { const n = hits(ux * r, uy * r); if (n < least) { least = n; best = [ux * r, uy * r]; } }
+      }
+      this.nudges[id] = best;
+      o.setPosition(o.x + best[0], o.y + best[1]);
+      return ok;
+    }
+
     // happy wiggle: a joined friend, a friend home, a lit mushroom
     happy(e) {
       this.happyT = 0.7;
@@ -552,45 +670,83 @@
       this.bat.setPosition(b.x + (Math.random() - 0.5) * shake, b.y + bob + (Math.random() - 0.5) * shake);
       this.bat.setRotation(this.happyT > 0 && !calm ? Math.sin(now / 45) * 0.16 : Phaser.Math.Clamp(b.vx / 1600, -0.15, 0.15));
       this.bat.setFlipX(tex.startsWith("pip_side") && b.face < 0);
+      // over the nest's bowl and below its top he is in the bowl: behind its front rim and behind the friends there (a
+      // cuddle); anywhere else in front
+      { const nb = this.nestBack; this.bat.setDepth(Math.abs(b.x - nb.x) < nb.displayWidth * LIP.a && b.y + SB.C.BAT_HH + SB.C.BAT_FEET > nb.y - nb.displayHeight * nb.originY ? 4.25 : 30); }
+      const art = this.solidArt(true), artNoNest = this.solidArt(false);
+      if (this.bat.depth <= 5) this.nudges.pip = [0, 0]; // (in the bowl the nest hides the ground)
+      else if (!this.nudge(this.bat, "pip", ALL_DIRS, art)) {
+        // a gap narrower than his open wings: he squeezes through with them tucked (the first narrower frame that fits)
+        const px = this.bat.x - this.nudges.pip[0], py = this.bat.y - this.nudges.pip[1];
+        for (const k of ["pip_side_down", "pip_side_up", "pip_down", "pip_up"]) {
+          SB.fit(this.bat.setTexture(k).setPosition(px, py).setFlipX(b.face < 0 && k.startsWith("pip_side")), k);
+          if (this.nudge(this.bat, "pip", ALL_DIRS, art)) break;
+        }
+      }
       this.bat.setAlpha(b.invuln > 0 && Math.floor(now / 90) % 2 ? 0.4 : 1);
-      this.halo.setPosition(b.x, b.y);
+      this.halo.setPosition(b.x + this.nudges.pip[0], b.y + this.nudges.pip[1]);
       this.hint?.setPosition(b.x, b.y + 52);
 
-      // friends: each kind moves a little differently; "?" when waiting at something only another friend can pass
+      // friends: walk / hop / crawl / slide / fly cycles in the direction they move (side, mirrored for left; away
+      // from us when climbing or flying up; toward us flying down), the idle picture when they stand; "?" when waiting
+      // at something only another friend can pass
       const nest = w.L.nest;
-      let homeK = 0;
-      const homeN = w.friends.filter((f) => f.state === "home").length;
+      // in the nest they sit side by side in the order they came home, centred, feet a third of their height below
+      // the bowl's lip (the front rim covers them there)
+      const home = this.homeOrder.filter((i) => w.friends[i].state === "home"), HK = 0.8, gap = 3;
+      const wid = home.map((i) => this.friendW(i) * HK);
+      let x0 = nest.x - (wid.reduce((a, v) => a + v, 0) + gap * Math.max(0, home.length - 1)) / 2;
+      const slot = {};
+      home.forEach((i, j) => { const x = x0 + wid[j] / 2; slot[i] = [x, this.nestLip(x) + SB.ART[`f_${w.friends[i].kind}`].h * HK * 0.32]; x0 += wid[j] + gap; });
       w.friends.forEach((f, i) => {
-        const s = this.friendS[i], gait = SB.KINDS[f.kind].gait, moving = f.state === "line" && Math.abs(f.vx) > 10;
-        // friends are never statues: they breathe (a slow squash), look around (a small sway), do a happy bounce
+        const s = this.friendS[i], gait = SB.KINDS[f.kind].gait;
+        const moving = f.state === "line" && (f.climbing || Math.hypot(f.vx || 0, f.vy || 0) > 12);
+        let key = `f_${f.kind}`, flip = false;
+        if (moving) {
+          const vert = gait === "fly" && Math.abs(f.vy) > Math.abs(f.vx) * 1.2;
+          const dir = f.climbing || (vert && f.vy < 0) ? "back" : vert ? "front" : "side";
+          const ms = { walk: 120, hop: 130, crawl: 90, slide: 170, fly: 95 }[gait] * (calm ? 1.6 : 1);
+          key = `f_${f.kind}_${dir}_${[1, 2, 3, 2][Math.floor((now + i * 77) / ms) % 4]}`;
+          flip = dir === "side" && f.vx < 0;
+        }
+        if (s.texture.key !== key) s.setTexture(key);
+        s.setFlipX(flip);
+        // never statues: standing friends breathe (a slow squash) and look around (a small sway), do a happy bounce
         // right after they are found, hop now and then while they wait in the line, and cheer at the nest
         let dy = 0, sx = 1, sy = 1, ang = 0;
         const ph = now / 1000 + i * 1.37, sinceFound = (now - this.friendBorn[i]) / 1000;
-        if (!calm) { sy = 1 + Math.sin(ph * 3.4) * 0.035; sx = 1 - Math.sin(ph * 3.4) * 0.025; ang = Math.sin(ph * 0.9) * 3; }
+        if (!calm && !moving) { sy = 1 + Math.sin(ph * 3.4) * 0.035; sx = 1 - Math.sin(ph * 3.4) * 0.025; ang = Math.sin(ph * 0.9) * 3; }
         if (gait === "fly") dy = Math.sin(now / 160 + i) * 4;
-        else if (f.climbing) ang = -90 * Math.sign(f.vx || 1);
-        else if (moving && gait === "walk") { dy = -Math.abs(Math.sin(now / 90)) * 4; ang = Math.sin(now / 90) * 5; }
         else if (moving && gait === "hop") dy = -Math.abs(Math.sin(now / 150)) * 10;
-        else if (moving && gait === "crawl") dy = Math.sin(now / 40) * 1.5;
-        else if (moving && gait === "slide") sx = 1 + Math.sin(now / 120) * 0.08;
-        else if (!calm && f.state === "line" && (ph % 4) < 0.35) dy = -Math.sin(((ph % 4) / 0.35) * Math.PI) * 9; // a little hop while waiting
+        else if (!calm && f.state === "line" && !moving && (ph % 4) < 0.35) dy = -Math.sin(((ph % 4) / 0.35) * Math.PI) * 9; // a little hop while waiting
         if (!calm && sinceFound < 0.9) { dy -= Math.abs(Math.sin(sinceFound * Math.PI * 3.3)) * 18 * (1 - sinceFound / 0.9); }
         if (f.wait === "wet" && !calm) ang = Math.sin(now / 30) * 4;
         const k = SB.ART[`f_${f.kind}`].h / s.height;
-        // at the nest the friends sit in a row (two rows when there are many), never on top of each other
-        if (f.state === "home") {
-          const per = homeN > 3 ? 3 : homeN, row = Math.floor(homeK / per), col = homeK % per, n = Math.min(per, homeN - row * per);
-          homeK++;
-          const cheer = calm ? 0 : -Math.max(0, Math.sin(ph * 2.6)) * 7; // happy little hops at home
-          s.setPosition(nest.x + (col - (n - 1) / 2) * 36, nest.y - 8 - row * 26 - (gait === "fly" ? 24 : 0) + cheer).setScale(k * 0.8 * sx, k * 0.8 * sy);
-          s.setDepth(25 - row * 0.1);
-        } else { s.setPosition(f.x, f.y + SB.C.F_HH + dy).setScale(k * sx, k * sy); s.setDepth(f.found ? 25 : 5); }
+        if (f.state === "home" && slot[i]) {
+          // hops into its spot in the bowl (an arc from where it came home), then cheers now and then
+          const [tx, ty] = slot[i], [fx, fy, t0] = this.homeFrom[i] || [tx, ty, 0], e = calm ? 1 : Math.min(1, (now - t0) / 450);
+          const cheer = calm ? 0 : -Math.max(0, Math.sin(ph * 2.6)) * 5;
+          const x = fx + (tx - fx) * e, y = fy + (ty - fy) * e - Math.sin(e * Math.PI) * 60 + (e === 1 ? cheer : 0);
+          s.setPosition(x, y).setScale(k * HK * sx, k * HK * sy);
+          // in front of the nest (and around its straw) while hopping up, then between its back and its front rim
+          s.setDepth(e < 0.5 ? 25 : 4.3);
+          if (e < 0.5) this.nudge(s, i, ALL_DIRS, art);
+        } else {
+          s.setPosition(f.x, f.y + SB.C.F_HH + dy).setScale(k * sx, k * sy).setDepth(f.found ? 25 : 5);
+          // walkers stand on the drawn ground (lifted out of the rock's outline), climbers step out from the wall, fliers
+          // and anyone the first way does not free take the shortest way out
+          const way = gait === "fly" ? ALL_DIRS : f.climbing ? SIDE_DIRS : UP_DIRS;
+          if (!this.nudge(s, i, way, s.depth > 5 ? art : artNoNest) && way !== ALL_DIRS) {
+            s.setPosition(f.x, f.y + SB.C.F_HH + dy); this.nudge(s, i, ALL_DIRS, s.depth > 5 ? art : artNoNest);
+          }
+        }
         s.setAngle(ang);
         const q = this.bubbles[i], waiting = f.state === "line" && f.wait && f.wait !== "wall";
         q.setVisible(waiting).setPosition(f.x, f.y - 34 - Math.abs(Math.sin(now / 250)) * 6).setText(f.wait === "wet" ? "eek" : "?");
       });
       this.mush.forEach((s, i) => s.setTexture(w.mushrooms[i].lit ? "mush_on" : "mush_off"));
-      w.gems.forEach((g, i) => { if (!g.got) this.gemS[i].setY(g.y + Math.sin(now / 300 + i) * 3); });
+      // (gems sit still in the rock; they only twinkle a little)
+      if (!calm) w.gems.forEach((g, i) => { if (!g.got && this.gemS[i].visible && !this.tweens.isTweening(this.gemS[i])) this.gemS[i].setAlpha(0.88 + Math.sin(now / 420 + i * 2) * 0.12); });
 
       // hazards always move a little: stalactites sway, spiders swing, drops wobble
       w.stal.forEach((s, i) => {

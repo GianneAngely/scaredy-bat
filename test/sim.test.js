@@ -29,11 +29,16 @@ test("pip always flies: he hovers in place with no input and steers in any direc
   assert.strictEqual(w.bat.face, -1, "faces left when flying left");
 });
 
-test("the nest is solid for Pip", () => {
-  const w = new SB.World(SB.LEVELS[0]), n = w.L.nest;
+test("the nest is solid for Pip: he settles into its bowl and never passes the straw", () => {
+  const w = new SB.World(SB.LEVELS[0]), n = w.L.nest, C = SB.C;
   Object.assign(w.bat, { x: n.x, y: n.y - 120, vx: 0, vy: 0 });
   run(w, () => ({ steer: { x: 0, y: 100 } }), 2);
-  assert.ok(w.bat.y + SB.C.BAT_HH <= n.y - SB.C.NEST_H + 0.5, `stays on top of the nest (y ${w.bat.y})`);
+  assert.ok(Math.abs(w.bat.y + C.BAT_HH - (n.y - C.NEST_FLOOR)) < 1, `sits on the bowl's floor (y ${w.bat.y})`);
+  run(w, () => ({ steer: { x: 100, y: 0 } }), 1);
+  assert.ok(w.bat.x + C.BAT_HW <= n.x + C.NEST_BOWL + 0.5, `the straw rim keeps him in the bowl sideways (x ${w.bat.x})`);
+  Object.assign(w.bat, { x: n.x + C.NEST_HW + 30, y: n.y - 20, vx: 0, vy: 0 });
+  run(w, () => ({ steer: { x: -100, y: 0 } }), 1);
+  assert.ok(w.bat.x - C.BAT_HW >= n.x + C.NEST_HW - 0.5, `and keeps him out from the side (x ${w.bat.x})`);
 });
 
 test("pings run out, ring again over time, and a lit mushroom refills them", () => {

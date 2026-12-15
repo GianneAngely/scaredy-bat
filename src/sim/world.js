@@ -11,7 +11,7 @@
     PING_R: 340, PING_GROW: 0.3, PING_FADE: 1.8, REVEAL_HOLD: 4,
     BAT_HW: 19, BAT_HH: 13, F_HW: 13, F_HH: 13,
     WALK: 165, HOP: 390, GAP: 64, JOIN: 110,
-    NEST_R: 80, NEST_HW: 58, NEST_H: 46, MUSH_R: 75, INVULN: 1.2,
+    NEST_R: 80, NEST_HW: 58, NEST_H: 46, NEST_BOWL: 40, NEST_FLOOR: 12, CAP_TOP: 7, CAP_BOT: 21, BAT_FEET: 6, GEM_SINK: 10, GEM_H: 40, MUSH_R: 75, INVULN: 1.2,
     STAL_SHAKE: 0.55, STAL_REACH: 7, STAL_REGROW: 7,
     SPIDER_R: 16, SPIDER_SPEED: 1.5,
     DRIP_EVERY: 2.4, DOUSE: 2.5,
@@ -102,8 +102,56 @@
       if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => !solidCh(c + dc, r + dr) && c + dc >= 0 && c + dc < w && r + dr >= 0 && r + dr < h)) L.edges.push(r * w + c);
     }
     if (!L.start || !L.nest) throw new Error(`level ${def.name}: needs P and N`);
+    snapGems(L);
+    // the nest grows with the number of friends, so they all sit side by side in its bowl
+    L.nest.k = L.friends.length <= 2 ? 1 : 1.3 + (L.friends.length - 3) * 0.3;
     if (!L.friends.length) throw new Error(`level ${def.name}: needs a friend`);
     return L;
+  }
+
+  // Gems grow out of the rock: each snaps from its map spot straight down, up, left or right (up to 3 tiles) to the
+  // nearest rock surface whose air tile is free of other things (marks, mushrooms, the nest, hazards, friends, the
+  // start), preferring a floor, then a wall, then a ceiling, and a spot with room around it (the rock's drawn outline
+  // bulges up to ~24 px past its tiles): air in front of the gem's tip and on both its sides; with rock on one side
+  // it moves 10 px away from it. g.dir: 0 grows up from a floor, 1 right from a wall on
+  // its left, 2 down from a ceiling, 3 left from a wall on its right. (g.bx, g.by): the base, GEM_SINK px in from the
+  // tile edge (the rock's ink outline bulges about that far out), so it sits a little into the rock; (g.x, g.y): the
+  // gem's middle, where Pip picks it up.
+  function snapGems(L) {
+    const { w, h } = L, rock = (c, r) => c < 0 || r < 0 || c >= w || r >= h || (L.solid[r * w + c] === 1 && !L.fake.includes(r * w + c));
+    const busy = new Set(), tile = (x, y) => `${Math.floor(x / T)},${Math.floor(y / T)}`;
+    const near = (x, y, dc = 0, dr = 0) => { for (let a = -dc; a <= dc; a++) for (let b = -dr; b <= dr; b++) busy.add(`${Math.floor(x / T) + a},${Math.floor(y / T) + b}`); };
+    for (let i = 0; i < w * h; i++) if (L.mark[i]) near((i % w + 0.5) * T, (Math.floor(i / w) + 0.5) * T);
+    near(L.nest.x, L.nest.y - T / 2, 3, 1); near(L.start.x, L.start.y);
+    L.mushrooms.forEach((m) => near(m.x, m.y - T / 2, 1, 1));
+    L.stal.forEach((t) => near(t.x, t.y0 + T / 2, 0, 1));
+    L.spiders.forEach((sp) => { for (let y = sp.top; y <= sp.low + T; y += T) near(sp.x, y); });
+    L.drips.forEach((d) => near(d.x, d.y0 + T / 2, 0, 1));
+    L.friends.forEach((f) => near(f.x, f.y));
+    L.bridges.forEach((b) => b.cells.forEach((i) => near((i % w + 0.5) * T, (Math.floor(i / w) + 1.5) * T, 1, 1)));
+    const DIRS = [[0, 1, 0], [-1, 0, 1], [1, 0, 3], [0, -1, 2]]; // step (dc, dr) toward the rock, and the gem's dir
+    for (const g of L.gems) {
+      const c0 = Math.floor(g.x / T), r0 = Math.floor(g.y / T);
+      let best = null;
+      DIRS.forEach(([dc, dr, dir], pref) => {
+        for (let k = 0; k <= 3; k++) {
+          const c = c0 + dc * k, r = r0 + dr * k;
+          if (rock(c, r)) break;
+          if (!rock(c + dc, r + dr)) continue;
+          if (busy.has(`${c},${r}`)) break;
+          const sides = [rock(c + dr, r + dc), rock(c - dr, r - dc)]; // (perpendicular to the normal)
+          const score = k * 10 + pref + (rock(c - dc, r - dr) ? 50 : 0) + (sides[0] && sides[1] ? 30 : sides[0] || sides[1] ? 5 : 0);
+          if (!best || score < best.score) best = { c, r, dir, score, shift: sides[0] === sides[1] ? 0 : sides[0] ? -10 : 10, along: [dr, dc] };
+          break;
+        }
+      });
+      if (!best) throw new Error(`a gem at tile ${c0},${r0} has no free rock surface within 3 tiles`);
+      const { c, r, dir, shift, along } = best, S = C.GEM_SINK, cx = (c + 0.5) * T + along[0] * shift, cy = (r + 0.5) * T + along[1] * shift;
+      [g.bx, g.by] = dir === 0 ? [cx, (r + 1) * T - S] : dir === 2 ? [cx, r * T + S] : dir === 1 ? [c * T + S, cy] : [(c + 1) * T - S, cy];
+      const [nx, ny] = [[0, -1], [1, 0], [0, 1], [-1, 0]][dir];
+      g.dir = dir; g.x = g.bx + nx * C.GEM_H / 2; g.y = g.by + ny * C.GEM_H / 2;
+      near(g.x, g.y, 1, 1); // two gems never share a spot
+    }
   }
 
   class World {
@@ -261,12 +309,25 @@
       }
       if (hit.x) b.vx = 0;
       if (hit.y) b.vy = 0;
-      // the straw nest is solid for Pip (he never flies through it): push him out the shortest way
-      const n = this.L.nest, nx0 = n.x - C.NEST_HW, nx1 = n.x + C.NEST_HW, ny0 = n.y - C.NEST_H;
-      if (b.x + C.BAT_HW > nx0 && b.x - C.BAT_HW < nx1 && b.y + C.BAT_HH > ny0 && b.y - C.BAT_HH < n.y) {
-        const up = b.y + C.BAT_HH - ny0, left = b.x + C.BAT_HW - nx0, right = nx1 - (b.x - C.BAT_HW);
+      // the straw nest is solid for Pip, but its bowl is open at the top: he can settle into it. Three boxes (the
+      // left and right straw rim, the bowl's floor), each pushing him out the shortest way (up, left or right)
+      const n = this.L.nest, k = n.k || 1, hw = C.NEST_HW * k, a = C.NEST_BOWL * k, top = n.y - C.NEST_H * k;
+      for (const [x0, x1, y0] of [[n.x - hw, n.x - a, top], [n.x + a, n.x + hw, top], [n.x - a, n.x + a, n.y - C.NEST_FLOOR * k]]) {
+        if (!(b.x + C.BAT_HW > x0 && b.x - C.BAT_HW < x1 && b.y + C.BAT_HH > y0 && b.y - C.BAT_HH < n.y)) continue;
+        const up = b.y + C.BAT_HH - y0, left = b.x + C.BAT_HW - x0, right = x1 - (b.x - C.BAT_HW);
         if (up <= Math.min(left, right)) { b.y -= up + 0.01; b.vy = Math.min(0, b.vy); }
         else if (left < right) { b.x -= left + 0.01; b.vx = Math.min(0, b.vx); }
+        else { b.x += right + 0.01; b.vx = Math.max(0, b.vx); }
+      }
+      // mushroom bridge caps (asleep or awake) are solid for Pip: he sits on top, his feet on the cap's top edge
+      for (const br of this.bridges) {
+        const cs = br.cells.map((i) => i % this.L.w), r = Math.floor(br.cells[0] / this.L.w);
+        const x0 = Math.min(...cs) * T - T * 0.35, x1 = (Math.max(...cs) + 1) * T + T * 0.35, y0 = r * T - C.CAP_TOP - C.BAT_FEET, y1 = r * T + C.CAP_BOT;
+        if (!(b.x + C.BAT_HW > x0 && b.x - C.BAT_HW < x1 && b.y + C.BAT_HH > y0 && b.y - C.BAT_HH < y1)) continue;
+        const up = b.y + C.BAT_HH - y0, down = y1 - (b.y - C.BAT_HH), left = b.x + C.BAT_HW - x0, right = x1 - (b.x - C.BAT_HW), m = Math.min(up, down, left, right);
+        if (m === up) { b.y -= up + 0.01; b.vy = Math.min(0, b.vy); }
+        else if (m === down) { b.y += down + 0.01; b.vy = Math.max(0, b.vy); }
+        else if (m === left) { b.x -= left + 0.01; b.vx = Math.min(0, b.vx); }
         else { b.x += right + 0.01; b.vx = Math.max(0, b.vx); }
       }
       const last = this.trail[this.trail.length - 1];
@@ -433,9 +494,11 @@
           prev = f;
         }
         this.hook(f, "onStep", dt);
+        // (home once it reaches the nest's straw: from there it hops into the bowl)
+        const reach = T * 2.1 * Math.max(1, nest.k || 1);
         const home = SB.KINDS[f.kind].move === "fly"
-          ? Math.hypot(f.x - nest.x, f.y - nest.y) < T * 1.6
-          : Math.abs(f.x - nest.x) < T * 1.2 && Math.abs(f.y + C.F_HH - nest.y) < T * 1.5;
+          ? Math.hypot(f.x - nest.x, f.y - nest.y) < reach
+          : Math.abs(f.x - nest.x) < reach && Math.abs(f.y + C.F_HH - nest.y) < T * 1.5;
         if (home) {
           f.state = "home";
           this.events.push({ type: "home", id: f.id, x: f.x, y: f.y });
@@ -534,7 +597,7 @@
         const age = this.t - p.t0;
         out.push({ x: p.x, y: p.y, r: this.pingRadius(p), a: age < C.PING_GROW ? 1 : Math.max(0, 1 - (age - C.PING_GROW) / C.PING_FADE) });
       }
-      out.push({ x: this.L.nest.x, y: this.L.nest.y - T * 0.4, r: 150, a: 0.85 });
+      out.push({ x: this.L.nest.x, y: this.L.nest.y - T * 0.4, r: 150 * Math.max(1, this.L.nest.k || 1), a: 0.85 });
       for (const m of this.mushrooms) if (m.lit) out.push({ x: m.x, y: m.y - T * 0.4, r: 140, a: 0.8 });
       for (const g of this.gems) if (g.seen && !g.got) out.push({ x: g.x, y: g.y, r: 46, a: 0.6 });
       for (const f of this.friends) if (f.found && f.state !== "home") out.push({ x: f.x, y: f.y, r: SB.KINDS[f.kind].ability === "light" ? 95 : 55, a: SB.KINDS[f.kind].ability === "light" ? 0.7 : 0.45 });
