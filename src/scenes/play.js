@@ -301,6 +301,7 @@
       const btns = buttons.map(([label, fn]) => SB.button(this, label, () => { close(); fn(); }, { size: 30, minW: 150 }).setDepth(202));
       [...objs, card, ...btns].forEach((o) => this.hud(o));
       const ov = this.overlay = {
+        btns, // (tools/button-audit.mjs presses these)
         // a stack of lines (G.s apart), G.m before the buttons; the card wraps it with G.m padding (inside its ink) on every side
         // and sits in the middle of the screen. Shrinks until it fits, but never text below 18 px.
         layout: () => {

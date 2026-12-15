@@ -29,7 +29,8 @@
       backgroundColor: "#1c1f3a",
       scale: { mode: Phaser.Scale.NONE, width: Math.round(innerWidth * SB.D), height: Math.round(innerHeight * SB.D), zoom: 1 / SB.D },
       render: { antialias: true, roundPixels: false},
-      scene: [Boot, SB.Title, SB.Select, SB.Play, SB.Story, SB.Settings, SB.Pause, SB.Confirm],
+      // draw order: later scenes draw on top (Settings opens over Pause, Confirm over both)
+      scene: [Boot, SB.Title, SB.Select, SB.Play, SB.Story, SB.Pause, SB.Settings, SB.Confirm],
     });
     const fit = () => SB.game.scale.resize(Math.round(innerWidth * SB.D), Math.round(innerHeight * SB.D));
     addEventListener("resize", fit);

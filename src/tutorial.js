@@ -40,7 +40,7 @@
       text.setText(s.text(t.scheme(), SB.touch()));
       step.setText(`tutorial ${t.k + 1} / ${STEPS.length}`);
       t.layout();
-      if (!SB.calm()) { [card, text, step, skip].forEach((o) => o.setAlpha(0)); scene.tweens.add({ targets: [card, text, step, skip], alpha: 1, duration: 300 }); }
+      if (!SB.calm()) { [card, text, step, skip].forEach((o) => o.setAlpha(0.02)); scene.tweens.add({ targets: [card, text, step, skip], alpha: 1, duration: 300 }); }
     };
     t.next = () => {
       while (t.k + 1 < STEPS.length) {

@@ -7,7 +7,7 @@
   const C = SB.C = {
     T: 48,
     GRAV: 950, MAXFALL: 420, // for friends, stalactites and drops; Pip himself always flies
-    STEER_SPEED: 250, STEER_ACC: 900, STOP: 700,
+    STEER_SPEED: 250, STEER_ACC: 1400, STOP: 1100,
     PING_R: 340, PING_GROW: 0.3, PING_FADE: 1.8, REVEAL_HOLD: 4,
     BAT_HW: 19, BAT_HH: 13, F_HW: 13, F_HH: 13,
     WALK: 165, HOP: 390, GAP: 64, JOIN: 110,

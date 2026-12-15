@@ -39,7 +39,8 @@
       // the first seconds: the title drops in letter by letter, the Play button breathes
       const calm = SB.calm();
       this.title.list.forEach((t, i) => { const y0 = t.y; t.y = y0 - 80; t.setAlpha(0); this.tweens.add({ targets: t, y: y0, alpha: 1, delay: 200 + i * 60, duration: calm ? 1 : 600, ease: "Bounce.easeOut" }); });
-      [this.sub, this.play, this.gear].forEach((o, i) => { o.setAlpha(0); this.tweens.add({ targets: o, alpha: 1, delay: 900 + i * 150, duration: 400 }); });
+      // (never from alpha 0: Phaser skips input on invisible objects, so an early click on Play did nothing)
+      [this.sub, this.play, this.gear].forEach((o, i) => { o.setAlpha(0.02); this.tweens.add({ targets: o, alpha: 1, delay: 300 + i * 120, duration: 400 }); });
       if (!calm) this.tweens.add({ targets: this.play, scale: { from: this.play.scale, to: this.play.scale * 1.06 }, duration: 900, yoyo: true, repeat: -1, ease: "Sine.easeInOut", delay: 1500 });
     }
 
@@ -376,7 +377,7 @@
 
     leave() {
       this.scene.pause();
-      this.scene.launch("Confirm", { from: "Pause", text: "Leave this level?\nFriends you found will run back.", yes: "Leave", no: "Stay", onYes: () => { this.scene.stop("Play"); this.scene.start("Select"); } });
+      this.scene.launch("Confirm", { from: "Pause", text: "Leave this level?\nFriends you found will run back.", yes: "Leave", no: "Stay", stay: false, onYes: () => { const m = SB.game.scene; m.stop("Pause"); m.stop("Play"); m.start("Select"); } });
     }
 
     // heading, G.m, four buttons G.s apart, G.m, the key hint (not on touch screens)
@@ -404,7 +405,8 @@
       SB.cam(this.cameras.main);
       this.makeCard();
       this.q = ink(this, this.d.text, 30);
-      this.yes = SB.button(this, this.d.yes, () => { this.scene.stop(); this.d.onYes(); if (this.scene.isActive(this.d.from) || this.scene.isPaused(this.d.from)) this.scene.resume(this.d.from); }, { size: 30, minW: 150 });
+      // yes: do it, then back to the card below (unless the action leaves, stay: false)
+      this.yes = SB.button(this, this.d.yes, () => { this.scene.stop(); this.d.onYes(); if (this.d.stay !== false) this.scene.resume(this.d.from); }, { size: 30, minW: 150 });
       this.no = SB.button(this, this.d.no, () => this.cancel(), { size: 30, minW: 150, cream: true });
       this.key("ESC", () => this.cancel());
       this.layout();

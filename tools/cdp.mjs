@@ -55,9 +55,10 @@ export async function open({ width = 1280, height = 720, touch = false, dpr = 1 
       else { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }); await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 }); await sleep(hold); await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 }); }
     },
     // the on-screen centre (CSS px) of a game object found by a JS expression evaluated in the page
-    async where(expr) { return ev(`(()=>{const o=(${expr});if(!o||!o.active||o.visible===false)return null;const b=SB.box(o);const cam=o.scene.cameras.main;return [b.centerX-cam.scrollX,b.centerY-cam.scrollY]})()`); },
+    async where(expr) { return ev(`(()=>{const o=(${expr});if(!o||!o.active||o.visible===false)return null;const b=SB.box(o);const cam=o.scene.cameras.cameras.find(c=>!(o.cameraFilter&c.id));return [b.centerX-cam.scrollX,b.centerY-cam.scrollY]})()`); },
     async press(expr, hold) { const p = await t.where(expr); if (!p) throw new Error(`not on screen: ${expr}`); await t.click(p[0], p[1], hold); await sleep(450); return p; },
-    scenes() { return ev("SB.game.scene.getScenes(true).map(s=>s.scene.key)"); },
+    // running and paused scenes (a paused scene under a card is still on screen), in draw order
+    scenes() { return ev("SB.game.scene.scenes.filter(s=>s.sys.isActive()||s.sys.isPaused()).map(s=>s.scene.key)"); },
     async shot(path) { const s = await send("Page.captureScreenshot", { format: path.endsWith(".png") ? "png" : "jpeg", quality: 85 }); writeFileSync(path, Buffer.from(s.result.data, "base64")); },
     async close() { try { ws.close(); } catch { /* closed */ } if (chrome.exitCode === null && chrome.signalCode === null) { chrome.kill(); await new Promise((r) => chrome.once("exit", r)); } rmSync(PROFILE, { recursive: true, force: true }); },
   };
