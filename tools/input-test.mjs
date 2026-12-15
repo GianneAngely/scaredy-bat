@@ -48,26 +48,29 @@ try {
 
   await scheme("keys");
   let a = await state();
-  await key("ArrowRight", "keyDown");
-  for (let i = 0; i < 6; i++) { await tapKey("ArrowUp"); await sleep(180); }
-  await key("ArrowRight", "keyUp");
+  await key("ArrowRight", "keyDown"); await key("ArrowUp", "keyDown");
+  await sleep(600);
+  await key("ArrowRight", "keyUp"); await key("ArrowUp", "keyUp");
   await tapKey(" ");
-  await sleep(200);
+  await sleep(500);
   let b = await state();
-  check("keys: arrows fly right and up, Space pings", b.x > a.x + 100 && b.y < a.y - 40 && b.p === 1, { a, b });
+  await sleep(1200);
+  let b2 = await state();
+  check("keys: arrows fly right and up, Pip then hovers by himself, Space pings", b.x > a.x + 100 && b.y < a.y - 40 && b.p === 1 && Math.abs(b2.y - b.y) < 3, { a, b, b2 });
 
   await scheme("tap");
   a = await state();
-  // (four taps: more would fly Pip into level 1's stalactite)
-  for (let i = 0; i < 4; i++) { await mouse("mousePressed", 900, 300); await sleep(40); await mouse("mouseReleased", 900, 300); await sleep(180); }
+  const [tx, ty] = await batScreen();
+  await mouse("mousePressed", tx + 200, ty - 80); await sleep(40); await mouse("mouseReleased", tx + 200, ty - 80);
+  await sleep(1500);
   b = await state();
-  const [lx] = await batScreen();
-  await mouse("mousePressed", lx - 200, 300); await sleep(40); await mouse("mouseReleased", lx - 200, 300); await sleep(120);
+  const [lx, ly] = await batScreen();
+  await mouse("mousePressed", lx - 150, ly); await sleep(40); await mouse("mouseReleased", lx - 150, ly); await sleep(400);
   const face = await ev("SB.play.w.bat.face");
-  await mouse("mousePressed", lx, 300); await sleep(450); await mouse("mouseReleased", lx, 300);
+  await mouse("mousePressed", lx, ly + 100); await sleep(450); await mouse("mouseReleased", lx, ly + 100);
   await sleep(100);
   const c = await state();
-  check("tap: taps right of Pip flap him right, a tap on his left turns him, hold 0.3 s pings", b.x > a.x + 60 && b.y < a.y - 40 && b.p === 0 && face === -1 && c.p === 1, { a, b, face, c });
+  check("tap: Pip flies to the tapped point (up-right), turns to face a tap on his left, hold 0.3 s pings", b.x > a.x + 60 && b.y < a.y - 30 && b.p === 0 && face === -1 && c.p === 1, { a, b, face, c });
 
   await scheme("drag");
   a = await state();
@@ -87,9 +90,9 @@ try {
   const click = async (x, y) => { await mouse("mousePressed", x, y); await sleep(50); await mouse("mouseReleased", x, y); };
   await send("Page.navigate", { url: base + "&story=intro" });
   await sleep(2500);
-  for (let i = 0; i < 4; i++) { await click(640, 300); await sleep(600); }
+  for (let i = 0; i < 5; i++) { await click(640, 300); await sleep(600); }
   const st = await ev("JSON.stringify({scene:SB.game.scene.getScenes(true).map(s=>s.scene.key),seen:SB.save.seen('intro')})").then(JSON.parse);
-  check("story: four taps go through the intro and mark it seen", st.seen && st.scene.includes("Title"), st);
+  check("story: five taps go through the intro (four panels + the how-to page) and mark it seen", st.seen && st.scene.includes("Title"), st);
   await send("Page.navigate", { url: base + "&scene=Settings" });
   await sleep(2500);
   const pos = async (expr) => ev(`(()=>{const s=SB.game.scene.getScene('Settings'),b=${expr}.getBounds();return JSON.stringify([b.centerX,b.centerY,b.left,b.width])})()`).then(JSON.parse);

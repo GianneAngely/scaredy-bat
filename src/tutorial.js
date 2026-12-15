@@ -13,7 +13,7 @@
     ping: { keys: "Press Space to ping.", keysTouch: "Tap the bell button to ping.", drag: "Quick tap anywhere to ping.", tap: "Press and hold anywhere to ping." },
   };
   const STEPS = [
-    { id: "fly", text: (s) => say.fly[s], done: (t) => t.moved > 140 },
+    { id: "fly", text: (s) => say.fly[s], done: (t) => t.moved > 80 },
     { id: "ping", text: (s) => say.ping[s] + " Your echo lights up the dark for a moment.", done: (t) => t.seen.ping },
     { id: "find", text: () => "Find Moley! Fly around and ping until you see him.", done: (t) => t.w.friends.some((f) => f.found) },
     { id: "join", text: () => "Fly close to Moley. Friends you reach follow you!", done: (t) => t.w.friends.some((f) => f.state === "line" || f.state === "home") },
@@ -30,7 +30,7 @@
     const scene = this, w = this.w;
     const t = this.tut = { w, k: -1, moved: 0, seen: {}, last: { x: w.bat.x, y: w.bat.y } };
     const card = this.hud(SB.panel(this).setDepth(150));
-    const text = this.hudText("", 26, INK).setDepth(151).setOrigin(0.5).setStroke(INK, 0).setAlign("center");
+    const text = this.hudText("", 28, INK).setDepth(151).setOrigin(0.5).setStroke(INK, 0).setAlign("center");
     const step = this.hudText("", 18, "#7a6f8e").setDepth(151).setOrigin(0.5).setStroke(INK, 0);
     const skip = this.hud(SB.button(this, "Skip tutorial", () => t.finish(), { size: 20, cream: true, minW: 120 }).setDepth(152));
     Object.assign(t, { card, text, step, skip });
