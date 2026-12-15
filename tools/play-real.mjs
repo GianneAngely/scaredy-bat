@@ -42,7 +42,7 @@ try {
   const key = (k, type) => send("Input.dispatchKeyEvent", { type, key: k, code: k === " " ? "Space" : k, windowsVirtualKeyCode: CODES[k], nativeVirtualKeyCode: CODES[k] });
   const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
   const touches = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id, radiusX: 8, radiusY: 8, force: 1 })) });
-  let cur = [];
+  let cur = [], lastA = [0, 0];
   const setT = async (pts) => { if (!pts.length) { if (cur.length) await touches("touchEnd", []); } else await touches(cur.length ? "touchMove" : "touchStart", pts); cur = pts; };
   const tap = async (x, y) => { if (touch) { await touches("touchStart", [[x, y, 9]]); await sleep(50); await touches("touchEnd", []); } else { await mouse("mousePressed", x, y); await sleep(50); await mouse("mouseReleased", x, y); } };
 
@@ -61,7 +61,7 @@ try {
       if (touch || scheme !== "keys") await tap(W / 2, H / 2); else { await key("Enter", "keyDown"); await key("Enter", "keyUp"); }
     }
     await sleep(300);
-    await ev(`SB.__pilot = SB.autoPilot(SB.play.w)`);
+    await ev(`SB.__pilot = SB.autoPilot(SB.play.w); SB.__why = []; { const w = SB.play.w, o = w.bump.bind(w); w.bump = (why) => { if (!(w.bat.invuln > 0)) SB.__why.push(why + '@' + Math.round(w.bat.x) + ',' + Math.round(w.bat.y)); return o(why); }; }`);
     const t0 = Date.now();
     let dbgT = -1, held = { left: false, right: false, up: false, down: false }, dragDown = false, lastTap = -9, state = null, flips = 0, pings = 0;
     const KEY = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown" };
@@ -74,7 +74,7 @@ try {
     while (Date.now() - t0 < Number(tmo) * 1000) {
       state = await ev(`(()=>{const s=SB.play,w=s.w,c=s.cameras.main,b=w.bat;if(!s.started||s.overlay||w.done) return {done:w.done,overlay:!!s.overlay,t:w.t};
         const it=SB.__pilot();const k=c.zoom/SB.D,sx=(b.x-c.worldView.x)*k,sy=(b.y-c.worldView.y)*k;
-        return {t:w.t,mx:it.mx,my:it.my,ping:it.ping,ax:(it.aim.x-c.worldView.x)*k,ay:(it.wantY-c.worldView.y)*k,sx,sy,face:b.face,vy:b.vy,vx:b.vx,btn:s.input2.btnPos,r:s.input2.btnR}})()`);
+        return {t:w.t,mx:it.mx,my:it.my,ping:it.ping,ax:(b.x+it.steer.x-c.worldView.x)*k,ay:(it.wantY-c.worldView.y)*k,sx,sy,face:b.face,vy:b.vy,vx:b.vx,btn:s.input2.btnPos,r:s.input2.btnR}})()`);
       if (!state || state.done) break;
       if (state.overlay) { await sleep(50); continue; }
       if (scheme === "keys" && !touch) {
@@ -84,18 +84,19 @@ try {
         }
         if (state.ping) { await key(" ", "keyDown"); await key(" ", "keyUp"); pings++; }
       } else if (scheme === "keys" && touch) {
-        // one finger on the on-screen arrow the pilot wants most; the bell is tapped with a lift of that finger
-        // (CDP cannot lift one of two fingers reliably)
-        const d = Math.abs(state.ax - state.sx) * (state.mx ? 1 : 0) >= Math.abs(state.ay - state.sy) * (state.my ? 1 : 0) ? (state.mx < 0 ? "left" : state.mx > 0 ? "right" : null) : (state.my < 0 ? "up" : state.my > 0 ? "down" : null);
-        const pts = d ? [[...state.btn[d], 1]] : [];
-        if (state.ping) { pings++; await setT([]); await setT([[...state.btn.ping, 2]]); await sleep(30); await setT([]); }
+        // a thumb on each arrow the pilot wants (left/right and up/down, like two thumbs); the bell is tapped after
+        // lifting them (CDP cannot lift one of two fingers reliably, so any change re-presses the whole set)
+        const ds = [state.mx < 0 ? "left" : state.mx > 0 ? "right" : null, state.my < 0 ? "up" : state.my > 0 ? "down" : null].filter(Boolean);
+        const pts = ds.map((d, i) => [...state.btn[d], 1 + i]);
+        if (state.ping) { pings++; await setT([]); await setT([[...state.btn.ping, 3]]); await sleep(30); await setT([]); }
         if (JSON.stringify(pts) !== JSON.stringify(cur)) { if (cur.length && pts.length) await setT([]); await setT(pts); }
       } else if (scheme === "tap") {
         // tap a point about two tiles ahead on the route (a player taps where Pip should go, ~2 taps a second);
         // press and hold to ping
         if (state.ping) { await release(); const x = state.sx, y = Math.min(H - 20, state.sy + 120); if (touch) { await touches("touchStart", [[x, y, 3]]); await sleep(380); await touches("touchEnd", []); } else { await mouse("mousePressed", x, y); await sleep(380); await mouse("mouseReleased", x, y); } pings++; }
-        else if (state.t - lastTap > 0.5) {
-          lastTap = state.t;
+        // (sooner when the route turns, e.g. dodging a shaking stalactite: a player reacts too)
+        else if (state.t - lastTap > 0.5 || (state.t - lastTap > 0.15 && Math.hypot(state.ax - lastA[0], state.ay - lastA[1]) > 60)) {
+          lastTap = state.t; lastA = [state.ax, state.ay];
           const x = Math.max(10, Math.min(W - 10, state.ax)), y = Math.max(80, Math.min(H - 10, state.ay));
           if (touch) { await touches("touchStart", [[x, y, 4]]); await sleep(30); await touches("touchEnd", []); } else { await mouse("mousePressed", x, y); await sleep(30); await mouse("mouseReleased", x, y); }
         }
@@ -116,12 +117,12 @@ try {
     }
     await release();
     await sleep(1400);
-    const r = await ev(`(()=>{const w=SB.play.w;return {done:w.done,stars:w.stars,gems:w.gems.filter(g=>g.got).length,bumps:w.bumps,t:+w.t.toFixed(1),pings:w.pingsUsed,home:w.friends.filter(f=>f.state==='home').length+'/'+w.friends.length,card:!!SB.play.overlay}})()`);
+    const r = await ev(`(()=>{const w=SB.play.w;return {why:SB.__why||[],done:w.done,stars:w.stars,gems:w.gems.filter(g=>g.got).length,bumps:w.bumps,t:+w.t.toFixed(1),pings:w.pingsUsed,home:w.friends.filter(f=>f.state==='home').length+'/'+w.friends.length,card:!!SB.play.overlay}})()`);
     r.level = level; r.flips = flips;
     if (shotDir) { mkdirSync(shotDir, { recursive: true }); const s = await send("Page.captureScreenshot", { format: "png" }); writeFileSync(join(shotDir, `L${level}-${scheme}-${size}${touch ? "-t" : ""}.png`), Buffer.from(s.result.data, "base64")); }
     if (!r.done) fails++;
     results.push(r);
-    console.log(`${scheme} ${size}${touch ? " touch" : ""} L${level}: ${r.done ? "CLEAR" : "NOT CLEARED"} stars ${r.stars} gems ${r.gems}/3 bumps ${r.bumps} home ${r.home} game-time ${r.t}s pings ${r.pings}${errors.length ? " ERRORS " + errors.splice(0).join(" | ") : ""}`);
+    console.log(`${scheme} ${size}${touch ? " touch" : ""} L${level}: ${r.done ? "CLEAR" : "NOT CLEARED"} stars ${r.stars} gems ${r.gems}/3 bumps ${r.bumps} home ${r.home} game-time ${r.t}s pings ${r.pings}${r.why.length ? " bumped: " + r.why.join(",") : ""}${errors.length ? " ERRORS " + errors.splice(0).join(" | ") : ""}`);
   }
   ws.close();
 } finally { if (chrome.exitCode === null && chrome.signalCode === null) { chrome.kill(); await new Promise((r) => chrome.once("exit", r)); } rmSync(PROFILE, { recursive: true, force: true }); }
