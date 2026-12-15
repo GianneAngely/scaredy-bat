@@ -6,7 +6,7 @@
   const Q = new URLSearchParams(location.search);
   const DT = 1 / 60, PAD = 160; // PAD: darkness margin so a camera jump never shows an unlit edge
   const RAINBOW = [0xf6c445, 0xf0705a, 0xff6fb5, 0x3fc5b2, 0x7cc86a];
-  const SOUNDS = ["ping", "empty", "recharge", "flap", "wall", "land", "join", "bump", "home", "mushroom", "shake", "crash", "spider", "douse", "splash", "firefly", "dig", "hop", "bridge", "gemseen", "secret"];
+  const SOUNDS = ["ping", "empty", "recharge", "wall", "join", "bump", "home", "mushroom", "shake", "crash", "spider", "douse", "splash", "firefly", "dig", "hop", "bridge", "gemseen", "secret"];
   const AREA_END = { 4: "area1", 9: "area2", 14: "area3", 19: "ending" };
   const DANGER = 0xff4f9a; // every hazard glows this pink; nothing else in the cave does
   const INK = "#1d1622";
@@ -54,7 +54,8 @@
       this.dripS = L.drips.map((d) => glow(SB.fit(this.add.image(d.x, d.y0 + 2, "drop").setOrigin(0.5, 0.2).setDepth(6))));
       this.dropS = [];
       this.gemS = w.gems.map((g) => { const im = SB.fit(this.add.image(g.x, g.y, "d_crystal").setDepth(24).setVisible(false)); im.preFX?.setPadding(10); im.preFX?.addGlow(0xbfeaff, 2, 0, false, 0.1, 8); return im; });
-      this.friendS = w.friends.map((f) => SB.fit(this.add.image(f.x, f.y + SB.C.F_HH, `f_${f.kind}`).setOrigin(0.5, 1).setDepth(5).setFlipX(!!SB.FACES_LEFT[f.kind]).setVisible(false)));
+      this.friendS = w.friends.map((f) => SB.fit(this.add.image(f.x, f.y + SB.C.F_HH, `f_${f.kind}`).setOrigin(0.5, 1).setDepth(5).setVisible(false)));
+      this.friendBorn = w.friends.map(() => -9); // when each friend was found (for its happy bounce)
       this.bubbles = w.friends.map(() => this.add.text(0, 0, "?", { fontFamily: SB.FONT, fontSize: "30px", fontStyle: "700", color: "#fff3dc", stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(41).setVisible(false));
       this.flyS = w.fireflies.map((f) => SB.fit(this.add.image(f.x, f.y, "firefly").setDepth(26)));
       // a soft light behind Pip keeps the dark bat readable on the dark cave
@@ -129,6 +130,7 @@
       const out = [{ name: "hud", kind: "edges", parts: [[this.pauseBtn, "l"], [this.pauseBtn, "t"], [this.friendIcons[this.friendIcons.length - 1], "r"]] }];
       if (this.input2.showButtons) out.push({ name: "touch", kind: "edges", parts: [[this.btnS.left[0], "l"], [this.btnS.left[0], "b"], [this.btnS.up[0], "r"], [this.btnS.up[0], "b"]] });
       if (this.overlay && this.cardCheck) out.push(this.cardCheck);
+      if (this.tut?.cardCheck) out.push(this.tut.cardCheck);
       return out;
     }
 
@@ -138,7 +140,7 @@
       this.scene.launch("Pause", { level: this.levelIdx });
     }
 
-    uiHit(p) { return this.pauseBtn.getBounds().contains(p.x, p.y) || !!this.overlay; } // p in CSS px
+    uiHit(p) { return this.pauseBtn.getBounds().contains(p.x, p.y) || !!this.overlay || !!this.tut?.skip.getBounds().contains(p.x, p.y); } // p in CSS px
 
     cycleScheme() {
       const s = SB.SCHEMES[(SB.SCHEMES.indexOf(this.input2.scheme) + 1) % SB.SCHEMES.length];
@@ -207,6 +209,8 @@
         this.dark = this.worldObj(this.add.renderTexture(0, 0, dw, dh).setOrigin(0).setDepth(20));
       }
       this.overlay?.layout();
+      this.tut?.layout();
+      this.missionT?.setPosition(this.gemIcon.x - this.gemIcon.displayWidth / 2, this.gemIcon.y + this.gemIcon.displayHeight / 2 + 14);
       this.refreshHud();
     }
 
@@ -239,9 +243,14 @@
         [SB.AREAS[def.area], 26, "#1f7f72"],
       ];
       if (def.tip) lines.push([def.tip, 26, INK]);
+      // the side mission of every cave, said on its start card (and shown by the gem counter in the HUD)
+      lines.push([{ mission: `Side mission: find the ${this.w.gems.length} hidden gems (only a ping shows them)` }]);
       if (this.levelIdx === 0) lines.push([`${SB.SCHEME_LABEL[this.input2.scheme]}`, 22, "#5d566e"]);
       lines.push([touch ? "tap to start" : "press any key to start", 26, "#c2367e"]);
-      this.makeOverlay(lines, [], () => { this.started = true; this.cameras.main.fadeIn(SB.calm() ? 0 : 250, 28, 31, 58); if (this.levelIdx === 0) this.showHint(); });
+      this.makeOverlay(lines, [], () => {
+        this.started = true; this.cameras.main.fadeIn(SB.calm() ? 0 : 250, 28, 31, 58);
+        if (this.wantsTutorial()) this.startTutorial(); else { this.missionTag(); if (this.levelIdx === 0) this.showHint(); }
+      });
     }
 
     showClear(stars) {
@@ -272,6 +281,11 @@
           const row = this.add.container(0, 0, [0, 1, 2].map((k) => { const im = this.add.image((k - 1) * 70, 0, k < item.stars ? "star_on" : "star_off"); return im.setScale(60 / im.height); })).setSize(210, 70).setDepth(201);
           row.list.forEach((im, k) => { const s1 = im.scale; im.setScale(0); this.tweens.add({ targets: im, scale: s1, delay: 300 + k * 260, duration: 420, ease: "Back.easeOut", onStart: () => k < item.stars && this.burst(im) }); });
           objs.push(row);
+        } else if (item.mission !== undefined) {
+          const t = this.add.text(14, 0, item.mission, { fontFamily: SB.FONT, fontSize: `${Math.round(24 * tk)}px`, fontStyle: "700", color: "#2a6f9e", align: "center", wordWrap: { width: 520 } }).setOrigin(0, 0.5);
+          const gi = this.add.image(0, 0, "d_crystal"); gi.setScale(32 / gi.height);
+          gi.setX(-(t.width + 14 + gi.displayWidth) / 2 + gi.displayWidth / 2); t.setX(gi.x + gi.displayWidth / 2 + 10);
+          objs.push(this.add.container(0, 0, [gi, t]).setSize(t.width + gi.displayWidth + 24, Math.max(38, t.height)).setDepth(201));
         } else if (item.check !== undefined) {
           const st = this.add.image(-12, 0, item.check ? "star_on" : "star_off"), t = this.add.text(12, 0, item.text, { fontFamily: SB.FONT, fontSize: `${Math.round(26 * tk)}px`, fontStyle: "700", color: INK }).setOrigin(0, 0.5);
           st.setScale(30 / st.height).setX(-t.width / 2 - 8);
@@ -341,11 +355,15 @@
           this.acc -= DT;
           const bs = { x: (w.bat.x - cam.worldView.x) * cam.zoom / SB.D, y: (w.bat.y - cam.worldView.y) * cam.zoom / SB.D }; // CSS px
           const gust = w.gustOn();
-          w.step(DT, this.pilot ? this.pilot() : this.input2.intent(bs));
+          const toWorld = (p) => ({ x: cam.worldView.x + (p.x * SB.D) / cam.zoom, y: cam.worldView.y + (p.y * SB.D) / cam.zoom });
+          const it = this.pilot ? this.pilot() : this.input2.intent(bs, toWorld);
+          if (it.act) this.tut?.acted(it);
+          w.step(DT, it);
           if (!gust && w.gustOn() && this.windCells.length) SB.audio.play("gust");
         }
       }
       this.handleEvents();
+      if (this.started && !this.overlay) this.tut?.update();
       this.draw(delta / 1000);
     }
 
@@ -367,27 +385,27 @@
       const w = this.w, T = SB.C.T;
       for (const e of w.events.splice(0)) {
         if (SOUNDS.includes(e.type)) SB.audio.play(e.type);
+        this.tut?.event(e);
         const f = e.id && w.friends.find((q) => q.id === e.id), fi = f ? w.friends.indexOf(f) : -1;
         switch (e.type) {
-          case "flap": this.flapT = 0.28; this.fx(this.dust, 2, w.bat.x, w.bat.y + 14); this.squash(1.12, 0.88, 120); break;
           case "ping":
             this.pingT = 0.4; this.squash(0.85, 1.18, 200); this.punch();
             this.tweens.add({ targets: this.bellIcon, angle: { from: -22, to: 0 }, duration: 380, ease: "Elastic.easeOut" });
             if (this.hint?.isPing) { const h = this.hint; this.hint = null; this.tweens.add({ targets: h, alpha: 0, duration: 300, onComplete: () => h.destroy() }); }
             break;
           case "wall": this.squash(e.dx ? 0.7 : 1.25, e.dx ? 1.25 : 0.7, 180); this.fx(this.dust, 5, e.x + e.dx * 18, e.y + e.dy * 14); this.shake(90, 0.003); break;
-          case "land": this.fx(this.dust, 4, e.x, e.y); this.squash(1.2, 0.8, 160); break;
           case "found": {
             const s = this.friendS[fi];
             s.setVisible(true).setAlpha(0);
             this.tweens.add({ targets: s, alpha: 1, duration: 250 });
+            this.friendBorn[fi] = this.time.now;
             this.pop("!", e.x, e.y - 44, "#f6c445"); SB.audio.squeak(f.kind); this.fx(this.sparks, 10, e.x, e.y);
                         break;
           }
           case "sniff":
-            if (this.levelIdx < 5 || !this.sniffed) { this.pop("sniff…?", e.x, e.y - 40, "#c9c2dc", 22); this.showHint(); }
+            if (!this.tut && (this.levelIdx < 5 || !this.sniffed)) { this.pop("sniff…?", e.x, e.y - 40, "#c9c2dc", 22); this.showHint(); }
             this.sniffed = true; SB.audio.squeak(f.kind, 0.35); break;
-          case "join": this.happy(e); this.iconPop(fi); if (this.levelIdx === 0 && !this.nestHinted) { this.nestHinted = true; this.showHint("now lead her home to the glowing nest"); } for (let k = 0; k < 3; k++) this.time.delayedCall(k * 120, () => this.pop("♥", e.x + (k - 1) * 16, e.y - 30, "#ff6fb5", 26)); break;
+          case "join": this.happy(e); this.iconPop(fi); if (this.levelIdx === 0 && !this.nestHinted && !this.tut) { this.nestHinted = true; this.showHint("now lead her home to the glowing nest"); } for (let k = 0; k < 3; k++) this.time.delayedCall(k * 120, () => this.pop("♥", e.x + (k - 1) * 16, e.y - 30, "#ff6fb5", 26)); break;
           case "home": this.happy(e); this.iconPop(fi); this.pop("home!", e.x, e.y - 40, "#3fc5b2"); this.fx(this.confetti, 24, w.L.nest.x, w.L.nest.y - T * 0.6); break;
           case "mushroom": this.happy(e); this.pop("bells ring again!", e.x, e.y - 70, "#f6c445", 22); this.fx(this.sparks, 12, e.x, e.y - 30); this.bellPop(); break;
           case "spider": if (w.t - (this.eekT ?? -9) > 1) { this.eekT = w.t; this.pop("eek!", w.bat.x, w.bat.y - 34, "#ff6fb5"); SB.audio.squeak("pip"); this.scaredT = 0.8; } break;
@@ -448,7 +466,18 @@
 
     bellPop() { this.tweens.add({ targets: this.bellIcon, scale: { from: this.bellIcon.scale * 1.35, to: this.bellIcon.scale }, duration: 260, ease: "Back.easeOut" }); }
 
+    // the side mission tag: the gem counter in the HUD pulses and says what it is for a few seconds
+    missionTag() {
+      if (this.pilot) return;
+      const t = this.hudText(`side mission: ${this.w.gems.length} gems`, 20, "#bfeaff").setOrigin(0, 0.5);
+      const place = () => t.setScale(SB.uiScale(SB.vw(), SB.vh())).setPosition(this.gemIcon.x - this.gemIcon.displayWidth / 2, this.gemIcon.y + this.gemIcon.displayHeight / 2 + 14);
+      place(); this.missionT = t;
+      this.tweens.add({ targets: this.gemIcon, scale: { from: this.gemIcon.scale * 1.35, to: this.gemIcon.scale }, duration: 450, yoyo: false, repeat: 2, ease: "Sine.easeOut" });
+      this.time.delayedCall(4500, () => this.tweens.add({ targets: t, alpha: 0, duration: 500, onComplete: () => { t.destroy(); if (this.missionT === t) this.missionT = null; } }));
+    }
+
     gemGot(e) {
+      if (e.n === this.w.gems.length) this.time.delayedCall(500, () => this.pop("side mission done!", this.w.bat.x, this.w.bat.y - 60, "#bfeaff", 26));
       const k = this.w.gems.findIndex((g) => g.x === e.x && g.y === e.y), im = this.gemS[k];
       SB.audio.gem(e.n);
       this.fx(this.sparks, 16, e.x, e.y);
@@ -464,11 +493,12 @@
       if (!SB.calm()) this.freezeT = 0.09;
       this.pop("eek!", e.x, e.y - 30, "#ff6fb5"); SB.audio.squeak("pip");
       this.shake(220, 0.008);
-      if (!SB.calm()) this.cameras.main.flash(160, 255, 111, 181, true);
+      // a soft pink blush fades over the screen (instead of a hard full-screen flash)
+      if (!SB.calm()) { const f = this.hud(this.add.rectangle(0, 0, SB.vw(), SB.vh(), 0xff6fb5, 0.22).setOrigin(0).setDepth(150)); this.tweens.add({ targets: f, alpha: 0, duration: 650, ease: "Sine.easeOut", onComplete: () => f.destroy() }); }
       this.scaredT = 1;
       if (e.friend) {
         const i = w.friends.findIndex((f) => f.id === e.friend), f = w.friends[i], s = this.friendS[i];
-        const ghost = this.worldObj(this.add.image(e.fx, e.fy + SB.C.F_HH, s.texture.key).setOrigin(0.5, 1).setScale(s.scaleX, s.scaleY).setDepth(25).setFlipX(e.fx < f.ox));
+        const ghost = this.worldObj(this.add.image(e.fx, e.fy + SB.C.F_HH, s.texture.key).setOrigin(0.5, 1).setScale(s.scaleX, s.scaleY).setDepth(25));
         const q = this.worldObj(this.add.text(e.fx, e.fy - 30, "?!", { fontFamily: SB.FONT, fontSize: "28px", fontStyle: "700", color: "#ff9fd0", stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(41));
         s.setAlpha(0);
         const ms = Math.min(1400, 300 + Math.hypot(f.ox - e.fx, f.oy - e.fy) * 1.2);
@@ -483,7 +513,7 @@
     happy(e) {
       this.happyT = 0.7;
       const i = this.w.friends.findIndex((f) => f.id === e.id);
-      if (i >= 0) this.tweens.add({ targets: this.friendS[i], y: "-=16", duration: 140, yoyo: true, repeat: 1, ease: "Quad.easeOut" });
+      if (i >= 0) this.friendBorn[i] = this.time.now; // the same happy bounce as when found (draw() plays it)
     }
 
     crumbs(x, y) {
@@ -511,19 +541,22 @@
       const lit = lights.some((l) => l.r > 120 && l.a > 0.3 && Math.hypot(l.x - b.x, l.y - b.y) < l.r * 0.7);
       // Pip: flap frames, tilt with speed; scared (wrapped in his wings, shivering, a sweat drop) when it is dark
       // and he is nearly still or a spider just showed up; a happy wiggle when a friend joins
-      this.flapT -= dt; this.pingT -= dt; this.happyT -= dt; this.scaredT -= dt;
-      const flapping = this.flapT > 0 || (this.input2.scheme === "drag" && Math.hypot(b.vx, b.vy) > 40);
-      const still = Math.hypot(b.vx, b.vy) < 45 && !flapping;
-      const scared = this.scaredT > 0 || (!lit && still && this.started);
-      const frame = flapping ? ["pip_up", "pip_mid", "pip_down", "pip_mid"][Math.floor(now / 70) % 4] : b.vy > 120 ? "pip_up" : "pip_mid";
+      this.pingT -= dt; this.happyT -= dt; this.scaredT -= dt;
+      // Pip always flaps: slow wing beats while he hovers, faster when he flies. Flying sideways he turns his head
+      // that way (3/4 art facing right, mirrored for left); hovering he faces the viewer
+      const speed = Math.hypot(b.vx, b.vy), side = Math.abs(b.vx) > 60;
+      const still = speed < 45;
+      const scared = this.scaredT > 0 || (!lit && still && this.started && !this.tut);
+      const beat = Math.floor(now / (speed > 60 ? 75 : 130)) % 4;
+      const frame = (side ? ["pip_side_up", "pip_side_mid", "pip_side_down", "pip_side_mid"] : ["pip_up", "pip_mid", "pip_down", "pip_mid"])[calm ? 1 : beat];
       const tex = this.pingT > 0 ? "pip_ping" : this.happyT > 0 ? "pip_happy" : scared ? "pip_scared" : frame;
       if (this.bat.texture.key !== tex) this.bat.setTexture(tex);
       SB.fit(this.bat, tex);
       this.bat.setScale(this.bat.scaleX * this.sq.x, this.bat.scaleY * this.sq.y);
-      const shake = calm ? 0 : scared ? 2 : lit ? 0 : 0.8;
-      this.bat.setPosition(b.x + (Math.random() - 0.5) * shake, b.y + (Math.random() - 0.5) * shake);
+      const shake = calm ? 0 : scared ? 2 : lit ? 0 : 0.8, bob = calm ? 0 : Math.sin(now / 260) * 2.5;
+      this.bat.setPosition(b.x + (Math.random() - 0.5) * shake, b.y + bob + (Math.random() - 0.5) * shake);
       this.bat.setRotation(this.happyT > 0 && !calm ? Math.sin(now / 45) * 0.16 : Phaser.Math.Clamp(b.vx / 1600, -0.15, 0.15));
-      this.bat.setFlipX(b.face < 0 && tex !== "pip_scared");
+      this.bat.setFlipX(tex.startsWith("pip_side") && b.face < 0);
       this.bat.setAlpha(b.invuln > 0 && Math.floor(now / 90) % 2 ? 0.4 : 1);
       this.halo.setPosition(b.x, b.y);
       this.hint?.setPosition(b.x, b.y + 52);
@@ -534,24 +567,30 @@
       const homeN = w.friends.filter((f) => f.state === "home").length;
       w.friends.forEach((f, i) => {
         const s = this.friendS[i], gait = SB.KINDS[f.kind].gait, moving = f.state === "line" && Math.abs(f.vx) > 10;
-        let dy = 0, sx = 1, ang = 0;
+        // friends are never statues: they breathe (a slow squash), look around (a small sway), do a happy bounce
+        // right after they are found, hop now and then while they wait in the line, and cheer at the nest
+        let dy = 0, sx = 1, sy = 1, ang = 0;
+        const ph = now / 1000 + i * 1.37, sinceFound = (now - this.friendBorn[i]) / 1000;
+        if (!calm) { sy = 1 + Math.sin(ph * 3.4) * 0.035; sx = 1 - Math.sin(ph * 3.4) * 0.025; ang = Math.sin(ph * 0.9) * 3; }
         if (gait === "fly") dy = Math.sin(now / 160 + i) * 4;
         else if (f.climbing) ang = -90 * Math.sign(f.vx || 1);
         else if (moving && gait === "walk") { dy = -Math.abs(Math.sin(now / 90)) * 4; ang = Math.sin(now / 90) * 5; }
         else if (moving && gait === "hop") dy = -Math.abs(Math.sin(now / 150)) * 10;
         else if (moving && gait === "crawl") dy = Math.sin(now / 40) * 1.5;
         else if (moving && gait === "slide") sx = 1 + Math.sin(now / 120) * 0.08;
+        else if (!calm && f.state === "line" && (ph % 4) < 0.35) dy = -Math.sin(((ph % 4) / 0.35) * Math.PI) * 9; // a little hop while waiting
+        if (!calm && sinceFound < 0.9) { dy -= Math.abs(Math.sin(sinceFound * Math.PI * 3.3)) * 18 * (1 - sinceFound / 0.9); }
         if (f.wait === "wet" && !calm) ang = Math.sin(now / 30) * 4;
         const k = SB.ART[`f_${f.kind}`].h / s.height;
         // at the nest the friends sit in a row (two rows when there are many), never on top of each other
         if (f.state === "home") {
           const per = homeN > 3 ? 3 : homeN, row = Math.floor(homeK / per), col = homeK % per, n = Math.min(per, homeN - row * per);
           homeK++;
-          s.setPosition(nest.x + (col - (n - 1) / 2) * 36, nest.y - 8 - row * 26 - (gait === "fly" ? 24 : 0) + Math.sin(now / 200 + i) * 2).setScale(k * 0.8);
+          const cheer = calm ? 0 : -Math.max(0, Math.sin(ph * 2.6)) * 7; // happy little hops at home
+          s.setPosition(nest.x + (col - (n - 1) / 2) * 36, nest.y - 8 - row * 26 - (gait === "fly" ? 24 : 0) + cheer).setScale(k * 0.8 * sx, k * 0.8 * sy);
           s.setDepth(25 - row * 0.1);
-        } else { s.setPosition(f.x, f.y + SB.C.F_HH + dy).setScale(k * sx, k); s.setDepth(f.found ? 25 : 5); }
+        } else { s.setPosition(f.x, f.y + SB.C.F_HH + dy).setScale(k * sx, k * sy); s.setDepth(f.found ? 25 : 5); }
         s.setAngle(ang);
-        if (Math.abs(f.vx) > 5) s.setFlipX((f.vx < 0) !== !!SB.FACES_LEFT[f.kind]);
         const q = this.bubbles[i], waiting = f.state === "line" && f.wait && f.wait !== "wall";
         q.setVisible(waiting).setPosition(f.x, f.y - 34 - Math.abs(Math.sin(now / 250)) * 6).setText(f.wait === "wet" ? "eek" : "?");
       });
@@ -599,18 +638,23 @@
         for (const l of lights) stamp(l.x, l.y, l.r, l.a);
         for (const br2 of w.bridges) if (br2.lit) stamp(br2.x, br2.y, 70, 0.55);
       }
-      // rainbow echo rings: sketchy arcs with small gaps, each colour a little further in
-      const g = this.rings.clear();
+      // echo rings: three soft rings roll slowly out from where Pip pinged, each a gentle wave (the radius ripples
+      // a little around the circle and the ripple drifts), easing out and fading; one still ring with reduce motion
+      const g = this.rings.clear(), RING_T = 1.6, RING_C = [0xf6c445, 0xff9fd0, 0x3fc5b2];
       for (const p of w.pings) {
-        const age = w.t - p.t0, r = w.pingRadius(p), a = Math.max(0, 1 - age / (SB.C.PING_GROW + 0.8));
-        RAINBOW.forEach((c, k) => {
-          const rr = r - k * 13;
-          if (rr < 12) return;
-          g.lineStyle(k % 2 ? 4 : 6, c, a);
-          for (let j = 0; j < 5; j++) {
-            const a0 = j * 1.2566 + k * 0.5 + p.t0, wob = Math.sin(j * 3.1 + k) * 4;
-            g.beginPath(); g.arc(p.x, p.y, rr + wob, a0, a0 + 1.05); g.strokePath();
+        const age = w.t - p.t0;
+        RING_C.forEach((c, k) => {
+          const t = (age - k * 0.16) / RING_T;
+          if (t <= 0 || t >= 1) return;
+          const e = 1 - Math.pow(1 - t, 3), r = 24 + (SB.C.PING_R - 24) * e - k * 10, a = (1 - t) * (k ? 0.5 : 0.7);
+          if (r < 12) return;
+          g.lineStyle(k ? 3 : 4, c, a).beginPath();
+          for (let j = 0; j <= 72; j++) {
+            const th = (j / 72) * Math.PI * 2, rr = r + (calm ? 0 : Math.sin(th * 5 + age * 1.6 + k) * 4 * (1 - t));
+            const x = p.x + Math.cos(th) * rr, y = p.y + Math.sin(th) * rr;
+            if (j) g.lineTo(x, y); else g.moveTo(x, y);
           }
+          g.strokePath();
         });
       }
       // wind streaks show over the dark while a gust blows

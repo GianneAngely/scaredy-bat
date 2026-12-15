@@ -29,7 +29,6 @@
       this.title.setSize(x, 110);
       this.sub = txt(this, "a little bat who is scared of the dark", 30, "#fff3dc", false);
       this.play = SB.button(this, "Play", () => this.go(), { size: 42, minW: 220 });
-      this.story = SB.button(this, "Story", () => this.scene.start("Story", { story: "intro", next: ["Title"] }), { size: 28, cream: true, minW: 110 });
       this.gear = SB.button(this, "Settings", () => { this.scene.pause(); this.scene.launch("Settings", { from: "Title" }); }, { size: 28, cream: true, minW: 110 });
       this.input.keyboard.once("keydown-ENTER", () => this.go());
       this.input.keyboard.once("keydown-SPACE", () => this.go());
@@ -40,7 +39,7 @@
       // the first seconds: the title drops in letter by letter, the Play button breathes
       const calm = SB.calm();
       this.title.list.forEach((t, i) => { const y0 = t.y; t.y = y0 - 80; t.setAlpha(0); this.tweens.add({ targets: t, y: y0, alpha: 1, delay: 200 + i * 60, duration: calm ? 1 : 600, ease: "Bounce.easeOut" }); });
-      [this.sub, this.play, this.story, this.gear].forEach((o, i) => { o.setAlpha(0); this.tweens.add({ targets: o, alpha: 1, delay: 900 + i * 150, duration: 400 }); });
+      [this.sub, this.play, this.gear].forEach((o, i) => { o.setAlpha(0); this.tweens.add({ targets: o, alpha: 1, delay: 900 + i * 150, duration: 400 }); });
       if (!calm) this.tweens.add({ targets: this.play, scale: { from: this.play.scale, to: this.play.scale * 1.06 }, duration: 900, yoyo: true, repeat: -1, ease: "Sine.easeInOut", delay: 1500 });
     }
 
@@ -53,12 +52,15 @@
     update(time) {
       const a = this.art, calm = SB.calm();
       if (!a) return;
-      // Pip's echo keeps pinging out of the key art, and fireflies drift through the cave
+      // one slow, gentle echo wave rolls out from Pip every few seconds (none with reduce motion), and fireflies
+      // drift through the cave
       const g = this.rings.clear(), [rx, ry, rr] = a.ring;
       const cx = this.bg.x + (rx - 0.5) * this.bg.displayWidth, cy = this.bg.y + (ry - this.bg.originY) * this.bg.displayHeight, R = rr * this.bg.displayWidth;
-      if (!calm) for (let k = 0; k < 2; k++) {
-        const p = ((time / 2600 + k / 2) % 1), r = R * (1.05 + p * 1.6);
-        [0xf6c445, 0xff6fb5, 0x3fc5b2].forEach((c, j) => { g.lineStyle(4, c, (1 - p) * 0.55); g.beginPath(); g.arc(cx, cy, r - j * 9, j + p * 3, j + p * 3 + 4.4); g.strokePath(); });
+      if (!calm) {
+        const p = (time / 5200) % 1, e = 1 - Math.pow(1 - p, 2), r = R * (0.9 + e * 1.5), al = Math.sin(p * Math.PI) * 0.45;
+        g.lineStyle(3, 0xfff3dc, al).beginPath();
+        for (let j = 0; j <= 90; j++) { const th = (j / 90) * Math.PI * 2, rr2 = r + Math.sin(th * 6 + time / 900) * 3; const x = cx + Math.cos(th) * rr2, y = cy + Math.sin(th) * rr2; if (j) g.lineTo(x, y); else g.moveTo(x, y); }
+        g.strokePath();
       }
       const W = SB.vw(), H = SB.vh();
       this.flies.forEach((f, i) => {
@@ -83,7 +85,7 @@
       const dh = ih * s, top = Math.min(0, Math.max(H - dh, H / 2 - ((a.keep[0] + a.keep[1]) / 2) * dh));
       this.bg.setPosition(W / 2, top);
       // title, subtitle and Play stack (G.xs, then G.m apart), centred in the band between the rings and the friends;
-      // Story and Settings sit G.s from the top and side edges
+      // Settings sits G.s from the top and right edges
       const G = SB.GAP, b0 = top + a.band[0] * dh, b1 = top + a.band[1] * dh, band = b1 - b0;
       const k = Math.min(u, (W - 2 * G.l) / this.title.width, band / 290);
       const showSub = band > 200 && W > 340;
@@ -93,15 +95,13 @@
       const stack = showSub ? [this.title, this.sub, this.play] : [this.title, this.play];
       SB.stack(stack, W / 2, 0, showSub ? [G.xs, G.m] : [G.m]);
       SB.centerOn(stack, W / 2, (b0 + b1) / 2);
-      this.story.setScale(u);
       this.gear.setScale(u);
-      const sb = SB.box(this.story), gb = SB.box(this.gear);
-      this.story.setPosition(G.s + sb.width / 2, G.s + sb.height / 2);
+      const gb = SB.box(this.gear);
       this.gear.setPosition(W - G.s - gb.width / 2, G.s + gb.height / 2);
     }
   }
 
-  Title.prototype.spacing = function () { return [{ name: "corners", kind: "edges", parts: [[this.story, "l"], [this.story, "t"], [this.gear, "r"], [this.gear, "t"]] }]; };
+  Title.prototype.spacing = function () { return [{ name: "corners", kind: "edges", parts: [[this.gear, "r"], [this.gear, "t"]] }]; };
 
   class Select extends Phaser.Scene {
     constructor() { super("Select"); }
@@ -422,7 +422,20 @@
     }
   }
 
-  // Story: wordless doodle panels, one at a time, slowly drifting; tap / key for the next one, Skip ends it
+  // the intro tells the goal in plain words under its panels, then one page with the rules of every cave
+  // (no panel art on that page, just the words)
+  SB.STORY_TEXT = {
+    intro: [
+      "Pip the little bat lives in a cosy nest with his five best friends.",
+      "One stormy night, a big gust blew his friends away into the dark caves!",
+      "Pip is scared of the dark... but his friends are lost and need him.",
+      "So Pip pings! His echo lights up the cave for a moment and shows where his friends hide.",
+      "In every cave:\n1. Ping to light up the dark and find your lost friends.\n2. Fly close and they follow you.\n3. Lead everyone home to the glowing nest.\n\nSide mission: every cave hides 3 gems that only show in a ping. Find them all, and don't bump into anything, for 3 stars!",
+    ],
+  };
+
+  // Story: doodle panels, one at a time, slowly drifting, with a line of text under each (the intro);
+  // tap / click / any key for the next one, Skip (or Esc) ends it
   class Story extends Phaser.Scene {
     constructor() { super("Story"); }
 
@@ -434,13 +447,16 @@
 
     create() {
       this.cameras.main.setBackgroundColor(0x141224);
-      this.keys = SB.STORIES[this.story];
+      this.texts = SB.STORY_TEXT[this.story] || [];
+      // pages: every panel, plus text-only pages when the story has more lines than panels
+      this.keys = SB.STORIES[this.story].concat(this.texts.slice(SB.STORIES[this.story].length).map(() => null));
       this.img = this.add.image(0, 0, this.keys[0]);
+      this.cap = txt(this, "", 28, "#fff3dc", true);
       this.old = this.add.image(0, 0, this.keys[0]).setVisible(false);
       this.dots = this.add.graphics();
       this.skip = SB.button(this, "Skip", () => this.end(), { size: 28, cream: true, minW: 110 });
       this.hint = txt(this, SB.touch() ? "tap to go on" : "click or press a key", 24, "#fff3dc", false).setAlpha(0.75);
-      this.input.on("pointerdown", () => this.advance());
+      this.input.on("pointerdown", (p, over) => { if (!over.includes(this.skip)) this.advance(); });
       this.input.keyboard.on("keydown", (e) => (e.key === "Escape" ? this.end() : this.advance()));
       this.scale.on("resize", this.layout, this);
       this.events.once("shutdown", () => this.scale.off("resize", this.layout, this));
@@ -452,8 +468,13 @@
       const prev = this.k;
       this.k = k;
       this.tweens.killTweensOf(this.img);
-      if (k > 0) { this.old.setTexture(this.keys[prev]).setVisible(true).setAlpha(1).setScale(this.img.scale).setPosition(this.img.x, this.img.y); this.tweens.add({ targets: this.old, alpha: 0, duration: 450 }); }
-      this.img.setTexture(this.keys[k]).setAlpha(0);
+      const key = this.keys[k];
+      this.cap.setText(this.texts[k] || "").setAlpha(0);
+      this.tweens.add({ targets: this.cap, alpha: 1, duration: 450, delay: 150 });
+      if (!key) { this.img.setVisible(false); this.old.setVisible(false); this.shownAt = this.time.now; this.layout(); return; }
+      this.img.setVisible(true);
+      if (k > 0 && this.keys[prev]) { this.old.setTexture(this.keys[prev]).setVisible(true).setAlpha(1).setScale(this.img.scale).setPosition(this.img.x, this.img.y); this.tweens.add({ targets: this.old, alpha: 0, duration: 450 }); }
+      this.img.setTexture(key).setAlpha(0);
       this.tweens.add({ targets: this.img, alpha: 1, duration: 450 });
       this.shownAt = this.time.now;
       this.layout();
@@ -485,13 +506,19 @@
       this.skip.setScale(u);
       const kb = SB.box(this.skip), bar = kb.height + 2 * G.s, y = H - G.s - kb.height / 2;
       this.skip.setPosition(W - G.s - kb.width / 2, y);
-      const tall = H > W * 1.3;
+      const tall = H > W * 1.3, textOnly = !this.keys[this.k];
       this.hint.setScale(u).setVisible(tall || W > 520);
       const hintH = tall ? this.hint.displayHeight + G.s : 0;
-      const s = Math.min((W - 2 * G.s) / this.img.width, (H - bar - 2 * G.s - hintH) / this.img.height);
+      // the caption: wraps to the screen, G.s under the panel (or centred alone on a text-only page)
+      const cs = Math.max(0.8, Math.min(u, 1.1));
+      this.cap.setScale(cs).setWordWrapWidth((Math.min(W - 2 * G.l, textOnly ? 720 : 900)) / cs).setVisible(!!this.cap.text);
+      const capH = this.cap.visible && !textOnly ? this.cap.displayHeight + G.s : 0;
+      const s = Math.min((W - 2 * G.s) / this.img.width, (H - bar - 2 * G.s - hintH - capH) / this.img.height);
       this.img.setScale(s);
-      if (tall) { SB.stack([this.img, this.hint], W / 2, 0, G.s); SB.centerOn([this.img, this.hint], W / 2, (H - bar) / 2); }
-      else { this.img.setPosition(W / 2, (H - bar) / 2); this.hint.setPosition(G.s + this.hint.displayWidth / 2, y); }
+      const col = textOnly ? [this.cap] : this.cap.visible ? [this.img, this.cap] : [this.img];
+      if (tall) col.push(this.hint);
+      SB.stack(col, W / 2, 0, G.s); SB.centerOn(col, W / 2, (H - bar) / 2);
+      if (!tall) this.hint.setPosition(G.s + this.hint.displayWidth / 2, y);
       this.area = new Phaser.Geom.Rectangle(0, 0, W, H - bar);
       const n = this.keys.length, g = this.dots.clear();
       // page dots: plain circles (stars mean score in this game)
@@ -505,7 +532,7 @@
   Story.prototype.spacing = function () {
     return [
       { name: "skip", kind: "edges", parts: [[this.skip, "r"], [this.skip, "b"]] },
-      { name: "panel", kind: "area", box: this.area, items: this.hint.visible && SB.vh() > SB.vw() * 1.3 ? [this.img, this.hint] : [this.img] },
+      { name: "panel", kind: "area", box: this.area, items: [this.keys[this.k] ? this.img : null, this.cap.visible ? this.cap : null, this.hint.visible && SB.vh() > SB.vw() * 1.3 ? this.hint : null].filter(Boolean) },
     ];
   };
 
