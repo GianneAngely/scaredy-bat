@@ -8,7 +8,9 @@
   SB.ART = {
     // Pip: one sheet, one scale for every pose (set from pip_mid's width)
     pip_up: {}, pip_mid: { w: 66 }, pip_down: {}, pip_ping: {}, pip_scared: {}, pip_happy: {},
-    // friends, facing right, feet at the bottom edge
+    // Pip in 3/4 view facing right (flipped for left), shown while he flies sideways
+    pip_side_up: {}, pip_side_mid: {}, pip_side_down: {},
+    // friends, facing the viewer, feet at the bottom edge
     f_moley: { h: 46 }, f_ribbit: { h: 40 }, f_tiny: { h: 30 }, f_shelly: { h: 38 }, f_dusty: { h: 46 },
     // props and hazards
     nest: { w: 150 }, mush_off: { h: 56 }, mush_on: { h: 56 }, stal: { h: 46 }, spider: { h: 40 },
@@ -22,8 +24,8 @@
     d_moss: { w: 56 }, d_mossdrip: { w: 52 }, d_stalagmite: { h: 70 }, d_crystal: { h: 40 }, d_shroom: { h: 40 }, d_cobweb: { w: 70 },
     title: {}, title_tall: {},
   };
-  // friends drawn facing left in the Flow sheet (the rest face the viewer or right)
-  SB.FACES_LEFT = { moley: true, shelly: true };
+  // every friend sprite faces the viewer (15 Dec: Moley and Shelly redrawn front-facing in Flow)
+  SB.FACES_LEFT = {};
   // story panels: 4 + 3 + 3 + 3 + 4 wordless doodle panels (shown by the Story scene in src/scenes/menu.js)
   SB.STORIES = {
     intro: ["st_intro_1", "st_intro_2", "st_intro_3", "st_intro_4"],

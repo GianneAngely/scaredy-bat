@@ -1,6 +1,6 @@
 // The tap and drag control schemes can clear every level too: the pilot decides, and its decisions are turned
-// into what a tap player (taps left / right / on Pip, at most ~2 taps a second when cruising) or a drag player
-// (a finger held out toward where to go) would send.
+// into what a tap player (taps a point ahead, ~2 taps a second) or a drag player (a finger held out toward where
+// to go) would send.
 const test = require("node:test");
 const assert = require("node:assert");
 require("../src/sim/world.js");
@@ -16,22 +16,19 @@ const play = (def, toIntent, secs = 240) => {
 };
 
 const tap = (it, w, st) => {
-  // steering taps: about one a second, faster against a headwind; none while heading down unless Pip is standing
-  const b = w.bat, slow = Math.sign(b.vx) !== it.mx || Math.abs(b.vx) < 60, standing = Math.abs(b.vy) < 1 && Math.abs(b.vx) < 20;
-  const flap = it.flap || (it.mx !== 0 && w.t - st.last > (slow ? 0.45 : 0.9) && (it.aim.y < b.y + 24 || standing));
-  if (flap) st.last = w.t;
-  return { mode: "drift", flap, dir: Math.abs(it.aim.x - b.x) > 20 ? it.mx : 0, ping: it.ping };
+  // a tap player taps a point about two tiles ahead on the route, then re-taps every ~0.6 s
+  const out = { ping: it.ping };
+  if (it.ping) st.target = null;
+  else if (w.t - st.last > 0.6) { st.last = w.t; st.target = { x: it.aim.x, y: it.wantY }; }
+  if (st.target) out.steer = { tx: st.target.x, ty: st.target.y };
+  return out;
 };
 const drag = (it, w) => {
   const b = w.bat;
-  let dx = it.aim.x - b.x, dy = it.aim.y - b.y;
-  if (it.flap) dy = Math.min(dy, -90);
-  return { mode: "steer", steer: { x: dx, y: dy }, ping: it.ping };
+  return { steer: { x: it.aim.x - b.x, y: it.wantY - b.y }, ping: it.ping };
 };
 
-// the tap player here is a crude rhythm (the pilot was written for the keys); it still has to clear 18 of 20,
-// and tools/play-real.mjs plays the tap scheme in the browser
-for (const [name, fn, most] of [["tap", tap, 2], ["drag", drag, 0]]) {
+for (const [name, fn, most] of [["tap", tap, 0], ["drag", drag, 0]]) {
   test(`${name} scheme clears ${most ? `at least ${20 - most} levels` : "every level"}`, () => {
     const bad = [];
     SB.LEVELS.forEach((def, i) => { const w = play(def, fn); if (!w.done) bad.push(`${i + 1} ${def.name} (home ${w.friends.filter((f) => f.state === "home").length}/${w.friends.length}, bumps ${w.bumps})`); });

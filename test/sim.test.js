@@ -15,14 +15,25 @@ test("every level parses", () => {
   }
 });
 
-test("pip falls to the floor and flapping lifts him", () => {
+test("pip always flies: he hovers in place with no input and steers in any direction", () => {
   const w = new SB.World(SB.LEVELS[0]);
+  const y0 = w.bat.y;
   run(w, () => ({}), 3);
-  const floorY = w.bat.y;
-  assert.ok(floorY > SB.LEVELS[0].map.length * 48 * 0.7, "lands near floor");
-  w.step(DT, { flap: true });
-  run(w, () => ({}), 0.2);
-  assert.ok(w.bat.y < floorY - 30, "flap rises");
+  assert.ok(Math.abs(w.bat.y - y0) < 1, "hovers, never falls");
+  run(w, () => ({ steer: { x: 0, y: -100 } }), 0.3);
+  assert.ok(w.bat.y < y0 - 30, "steers up");
+  const x0 = w.bat.x;
+  run(w, () => ({ steer: { x: 100, y: 0 } }), 0.3);
+  assert.ok(w.bat.x > x0 + 30 && w.bat.face === 1, "steers right and faces right");
+  run(w, () => ({ steer: { x: -100, y: 0 } }), 0.6);
+  assert.strictEqual(w.bat.face, -1, "faces left when flying left");
+});
+
+test("the nest is solid for Pip", () => {
+  const w = new SB.World(SB.LEVELS[0]), n = w.L.nest;
+  Object.assign(w.bat, { x: n.x, y: n.y - 120, vx: 0, vy: 0 });
+  run(w, () => ({ steer: { x: 0, y: 100 } }), 2);
+  assert.ok(w.bat.y + SB.C.BAT_HH <= n.y - SB.C.NEST_H + 0.5, `stays on top of the nest (y ${w.bat.y})`);
 });
 
 test("pings run out, ring again over time, and a lit mushroom refills them", () => {

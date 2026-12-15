@@ -6,13 +6,12 @@
 
   const C = SB.C = {
     T: 48,
-    GRAV: 950, FLAP: 330, MAXFALL: 420, DIVE: 1.8,
-    HOVER_G: 0.22, HOVER_MAX: 0.9, HOVER_FALL: 70,
-    KB_SPEED: 230, KB_ACC: 900, DRIFT: 150, DRIFT_T: 0.5, GLIDE: 320, STEER_SPEED: 250, STEER_ACC: 800, SINK: 60,
+    GRAV: 950, MAXFALL: 420, // for friends, stalactites and drops; Pip himself always flies
+    STEER_SPEED: 250, STEER_ACC: 900, STOP: 700,
     PING_R: 340, PING_GROW: 0.3, PING_FADE: 1.8, REVEAL_HOLD: 4,
     BAT_HW: 19, BAT_HH: 13, F_HW: 13, F_HH: 13,
     WALK: 165, HOP: 390, GAP: 64, JOIN: 110,
-    NEST_R: 80, MUSH_R: 75, INVULN: 1.2,
+    NEST_R: 80, NEST_HW: 58, NEST_H: 46, MUSH_R: 75, INVULN: 1.2,
     STAL_SHAKE: 0.55, STAL_REACH: 7, STAL_REGROW: 7,
     SPIDER_R: 16, SPIDER_SPEED: 1.5,
     DRIP_EVERY: 2.4, DOUSE: 2.5,
@@ -129,7 +128,7 @@
       this.bumps = 0;
       this.pings = [];
       this.revealUntil = new Float32Array(this.L.w * this.L.h);
-      this.bat = { x: this.L.start.x, y: this.L.start.y, vx: 0, vy: 0, face: 1, hoverT: 0, invuln: 0, doused: 0 };
+      this.bat = { x: this.L.start.x, y: this.L.start.y, vx: 0, vy: 0, face: 1, invuln: 0, doused: 0 };
       this.checkpoint = { x: this.L.start.x, y: this.L.start.y };
       this.friends = this.L.friends.map((f) => ({ ...f, ox: f.x, oy: f.y, vx: 0, vy: 0, state: "lost", found: false, grounded: false, stuck: false }));
       this.mushrooms = this.L.mushrooms.map((m) => ({ ...m, lit: false, seen: false }));
@@ -228,46 +227,35 @@
       const b = this.bat;
       b.invuln = Math.max(0, b.invuln - dt);
       b.doused = Math.max(0, b.doused - dt);
-      const mode = it.mode || "flap";
-      if (mode === "steer") {
-        if (it.steer) {
-          const len = Math.hypot(it.steer.x, it.steer.y) || 1;
-          const sp = C.STEER_SPEED * Math.min(1, len / 90);
-          b.vx = approach(b.vx, (it.steer.x / len) * sp, C.STEER_ACC * dt);
-          b.vy = approach(b.vy, (it.steer.y / len) * sp, C.STEER_ACC * dt);
-        } else {
-          b.vx = approach(b.vx, 0, 300 * dt);
-          b.vy = approach(b.vy, C.SINK, 400 * dt);
-        }
+      // Pip always flies: he hovers where he is and every control steers him through the air (no gravity).
+      // it.steer: a direction {x, y} (full speed from 90 px out, slower closer) or a world point {tx, ty} to fly to
+      let st = it.steer;
+      if (st && st.tx !== undefined) { const dx = st.tx - b.x, dy = st.ty - b.y; st = Math.hypot(dx, dy) > 4 ? { x: dx, y: dy, near: true } : null; }
+      if (st) {
+        const len = Math.hypot(st.x, st.y) || 1;
+        const sp = C.STEER_SPEED * Math.min(1, len / (st.near ? 60 : 90));
+        b.vx = approach(b.vx, (st.x / len) * sp, C.STEER_ACC * dt);
+        b.vy = approach(b.vy, (st.y / len) * sp, C.STEER_ACC * dt);
       } else {
-        if (it.flap) {
-          b.vy = -C.FLAP;
-          b.hoverT = 0;
-          this.events.push({ type: "flap" });
-        }
-        const hover = it.hold && b.hoverT < C.HOVER_MAX && b.vy > -60;
-        if (hover) b.hoverT += dt;
-        const g = C.GRAV * (hover ? C.HOVER_G : it.my > 0 ? C.DIVE : 1);
-        b.vy = Math.min(b.vy + g * dt, hover ? C.HOVER_FALL : C.MAXFALL * (it.my > 0 ? 1.3 : 1));
-        // drift (tap scheme): each flap carries Pip forward for a moment, then he glides to a stop, so a player
-                // can hold still by not tapping; it.dir (-1, 0, 1) is the side of Pip that was tapped (0: straight up)
-        b.flapAgo = it.flap ? 0 : (b.flapAgo ?? 9) + dt;
-        if (mode === "drift" && it.flap) { b.drift = it.dir ?? b.face; if (b.drift) b.face = b.drift; }
-        const target = mode === "drift" ? (b.flapAgo < C.DRIFT_T ? (b.drift ?? b.face) * C.DRIFT : 0) : (it.mx || 0) * C.KB_SPEED;
-        b.vx = approach(b.vx, target, (mode === "drift" && !target ? C.GLIDE : C.KB_ACC) * dt);
+        b.vx = approach(b.vx, 0, C.STOP * dt);
+        b.vy = approach(b.vy, 0, C.STOP * dt);
       }
       const wind = this.gustOn() && this.windAt(b.x, b.y);
       if (wind) { b.vx += wind[0] * C.WIND * dt; b.vy += wind[1] * C.WIND * dt; }
-      if (mode !== "drift" && Math.abs(b.vx) > 20) b.face = Math.sign(b.vx); // drift keeps its heading until a tap or a wall turns it
+      if (Math.abs(b.vx) > 20) b.face = Math.sign(b.vx);
       const vx0 = b.vx, vy0 = b.vy;
       const hit = this.move(b, dt, C.BAT_HW, C.BAT_HH);
       if ((hit.x && Math.abs(vx0) > 140) || (hit.y && vy0 < -150)) this.events.push({ type: "wall", x: b.x, y: b.y, dx: hit.x ? Math.sign(vx0) : 0, dy: hit.y ? Math.sign(vy0) : 0 });
-      else if (hit.y && vy0 > 260) this.events.push({ type: "land", x: b.x, y: b.y + C.BAT_HH });
-      if (hit.x) {
-        if (mode === "drift") { b.face = -b.face; if (b.drift) b.drift = b.face; }
-        b.vx = 0;
-      }
+      if (hit.x) b.vx = 0;
       if (hit.y) b.vy = 0;
+      // the straw nest is solid for Pip (he never flies through it): push him out the shortest way
+      const n = this.L.nest, nx0 = n.x - C.NEST_HW, nx1 = n.x + C.NEST_HW, ny0 = n.y - C.NEST_H;
+      if (b.x + C.BAT_HW > nx0 && b.x - C.BAT_HW < nx1 && b.y + C.BAT_HH > ny0 && b.y - C.BAT_HH < n.y) {
+        const up = b.y + C.BAT_HH - ny0, left = b.x + C.BAT_HW - nx0, right = nx1 - (b.x - C.BAT_HW);
+        if (up <= Math.min(left, right)) { b.y -= up + 0.01; b.vy = Math.min(0, b.vy); }
+        else if (left < right) { b.x -= left + 0.01; b.vx = Math.min(0, b.vx); }
+        else { b.x += right + 0.01; b.vx = Math.max(0, b.vx); }
+      }
       const last = this.trail[this.trail.length - 1];
       if (Math.hypot(b.x - last.x, b.y - last.y) > 6) {
         this.trail.push({ x: b.x, y: b.y });
