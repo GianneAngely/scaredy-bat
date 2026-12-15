@@ -59,19 +59,19 @@
       const g = this.rings.clear(), [rx, ry, rr] = a.ring;
       const cx = this.bg.x + (rx - 0.5) * this.bg.displayWidth, cy = this.bg.y + (ry - this.bg.originY) * this.bg.displayHeight, R = rr * this.bg.displayWidth;
       if (!calm) {
-        const EVERY = 2800, LIFE = 3.2, COL = [0xf6c445, 0xff9fd0, 0xc9a7ff, 0x3fc5b2], lw = Math.max(2, R / 34);
+        const EVERY = 2800, LIFE = 3.2, COL = [0xffc21a, 0xff5fae, 0xa772ff, 0x18d0b4], lw = Math.max(5, R / 13);
         for (let n = Math.floor(time / EVERY); n >= Math.floor(time / EVERY) - 1; n--) {
           const age = (time - n * EVERY) / 1000;
           COL.forEach((c, k) => {
             const t = (age - k * 0.22) / LIFE;
             if (t <= 0 || t >= 1) return;
-            const e = 1 - Math.pow(1 - t, 3), r = R * (0.75 + e * 2.4) - k * lw * 3;
-            const al = Math.min(1, t / 0.12) * Math.pow(1 - t, 1.4) * (k ? 0.6 : 0.7);
+            const e = 1 - Math.pow(1 - t, 3), r = R * (0.75 + e * 2.4) - k * lw * 1.6;
+            const al = Math.min(1, t / 0.12) * Math.pow(1 - t, 1.4) * (k ? 0.82 : 0.9);
             if (r < R * 0.6 || al < 0.01) return;
-            for (const [w, aa] of [[lw * 4, al * 0.18], [lw, al]]) {
+            for (const [w, aa] of [[lw * 2.2, al * 0.22], [lw, al * 0.75], [lw * 0.45, al]]) {
               g.lineStyle(w, c, aa).beginPath();
               for (let j = 0; j <= 96; j++) {
-                const th = (j / 96) * Math.PI * 2, r2 = r + Math.sin(th * 5 + age * 1.4 + k) * lw * 1.6 * (1 - t * 0.6);
+                const th = (j / 96) * Math.PI * 2, r2 = r + Math.sin(th * 5 + age * 1.4 + k) * lw * 0.6 * (1 - t * 0.6);
                 const x = cx + Math.cos(th) * r2, y = cy + Math.sin(th) * r2;
                 if (j) g.lineTo(x, y); else g.moveTo(x, y);
               }
