@@ -29,8 +29,8 @@
     // cave pieces, per area 0-3 (bg_0: behind the cave list)
     bg_0: {}, wall_0: {}, wall_1: {}, wall_2: {}, wall_3: {}, rock_0: {}, rock_1: {}, rock_2: {}, rock_3: {},
     d_moss: { w: 56 }, d_mossdrip: { w: 52 }, d_crystal: { h: 40 }, d_shroom: { h: 40 }, d_cobweb: { w: 70 },
-    // stalagmite clusters of each area's own stone (tools/stalagmites.py); their lowest 24 px sit in the rock
-    d_stal0_1: { h: 92 }, d_stal0_2: { h: 84 }, d_stal0_3: { h: 88 }, d_stal0_4: { h: 70 }, d_stal1_1: { h: 92 }, d_stal1_2: { h: 84 }, d_stal1_3: { h: 88 }, d_stal1_4: { h: 70 }, d_stal2_1: { h: 92 }, d_stal2_2: { h: 84 }, d_stal2_3: { h: 88 }, d_stal2_4: { h: 70 }, d_stal3_1: { h: 92 }, d_stal3_2: { h: 84 }, d_stal3_3: { h: 88 }, d_stal3_4: { h: 70 },
+    // stalagmite clusters, jagged rock painted in Flow for each area (tools/stalagmites.sh); 2 and 5 are the low, wide ones
+    d_stal0_1: { h: 112 }, d_stal0_2: { h: 66 }, d_stal0_3: { h: 98 }, d_stal0_4: { h: 91 }, d_stal0_5: { h: 77 }, d_stal0_6: { h: 76 }, d_stal1_1: { h: 121 }, d_stal1_2: { h: 74 }, d_stal1_3: { h: 87 }, d_stal1_4: { h: 84 }, d_stal1_5: { h: 72 }, d_stal1_6: { h: 86 }, d_stal2_1: { h: 103 }, d_stal2_2: { h: 71 }, d_stal2_3: { h: 74 }, d_stal2_4: { h: 90 }, d_stal2_5: { h: 69 }, d_stal2_6: { h: 91 }, d_stal3_1: { h: 99 }, d_stal3_2: { h: 70 }, d_stal3_3: { h: 76 }, d_stal3_4: { h: 82 }, d_stal3_5: { h: 63 }, d_stal3_6: { h: 82 },
     title: {}, title_tall: {},
   };
   // every friend sprite faces the viewer (15 Dec: Moley and Shelly redrawn front-facing in Flow)
