@@ -222,10 +222,11 @@ def lay(sp, crack, scale, seed, far):
     return np.clip(cv2.resize(img, (N // 2, N // 2), interpolation=cv2.INTER_AREA), 0, 255).astype(np.uint8), len(placed), open_.mean()
 
 
-for key in sys.argv[1:] or TILES:
-    raw, stones, cracks, ink_t, span, size, seed = TILES[key]
-    im = cv2.imread(str(RAW / raw))
-    sp, crack = cut(im, stones, cracks, ink_t)
-    out, count, left = lay(sp, crack, span / im.shape[1] * N / size, seed, 1100 if key[0] == "r" else 1500)
-    cv2.imwrite(str(ROOT / "assets" / "art" / f"{key}.jpg"), out, [cv2.IMWRITE_JPEG_QUALITY, 93])
-    print(key, len(sp), "stone shapes,", count, "laid, cracks", f"{left:.1%}", flush=True)
+if __name__ == "__main__":
+    for key in sys.argv[1:] or TILES:
+        raw, stones, cracks, ink_t, span, size, seed = TILES[key]
+        im = cv2.imread(str(RAW / raw))
+        sp, crack = cut(im, stones, cracks, ink_t)
+        out, count, left = lay(sp, crack, span / im.shape[1] * N / size, seed, 1100 if key[0] == "r" else 1500)
+        cv2.imwrite(str(ROOT / "assets" / "art" / f"{key}.jpg"), out, [cv2.IMWRITE_JPEG_QUALITY, 93])
+        print(key, len(sp), "stone shapes,", count, "laid, cracks", f"{left:.1%}", flush=True)

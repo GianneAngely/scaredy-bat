@@ -175,22 +175,85 @@
     L.dirt.forEach((i) => { const c = i % L.w, r = Math.floor(i / L.w); busy.add(`${c},${r - 1}`); busy.add(`${c - 1},${r}`); busy.add(`${c + 1},${r}`); });
     // decor is calmer than hazards: less saturated, a little darker
     const decor = []; // (where each decor sprite went: tools/overlap-audit.mjs checks them)
-    // would a standing decor's upper half run into rock (a wall beside it, a low ceiling)? (sampled on a 24x24 grid)
-    const N = 24, crosses = (k, x, y, ax, ay, flip, kk) => {
+    // would a standing decor's upper part run into rock (a wall beside it, a low ceiling)? (sampled on a 24x24 grid)
+    const N = 24, crosses = (k, x, y, ax, ay, flip, kk, part = 0.55) => {
       const im = img(k), a = SB.ART[k], s = (a.h ? a.h / im.height : a.w / im.width) * kk, w = im.width * s, h = im.height * s;
       const c = document.createElement("canvas"); c.width = c.height = N; const cx = c.getContext("2d"); cx.drawImage(im, 0, 0, N, N);
       const d = cx.getImageData(0, 0, N, N).data, x0 = x - (flip ? 1 - ax : ax) * w, y0 = y - ay * h;
-      for (let v = 0; v < N * 0.55; v++) for (let u = 0; u < N; u++) if (d[(v * N + u) * 4 + 3] > 128 && artAt(x0 + ((flip ? N - 1 - u : u) + 0.5) * w / N, y0 + (v + 0.5) * h / N)) return true;
+      for (let v = 0; v < N * part; v++) for (let u = 0; u < N; u++) if (d[(v * N + u) * 4 + 3] > 128 && artAt(x0 + ((flip ? N - 1 - u : u) + 0.5) * w / N, y0 + (v + 0.5) * h / N)) return true;
       return false;
     };
-    const put = (k, x, y, ax, ay, flip, kk = 1) => {
-      if (k !== "d_moss" && crosses(k, x, y, ax, ay, flip, kk)) return;
-      const im = img(k), a = SB.ART[k], s = (a.h ? a.h / im.height : a.w / im.width) * kk;
-      decor.push({ k, x: x - (flip ? 1 - ax : ax) * im.width * s, y: y - ay * im.height * s, w: im.width * s, h: im.height * s, flip, foot: [x, y] });
-      ctx.save(); ctx.translate(x, y); if (flip) ctx.scale(-1, 1);
-      ctx.filter = k === "d_stalagmite" ? "saturate(0.15) brightness(0.72)" : k === "d_moss" ? "saturate(0.55) brightness(0.85)" : "saturate(0.7) brightness(0.9)";
-      ctx.drawImage(im, -im.width * s * ax, -im.height * s * ay, im.width * s, im.height * s); ctx.restore();
+    // Everything on the floor is rooted in it. `place` only notes it down; `settle` draws it all once the floor is laid
+    // out: stalagmites first, then mushrooms, then moss, so they overlap the right way round.
+    const placed = [], place = (k, x, y, flip, kk) => placed.push({ k, x, y, flip, kk });
+    const low = (x, y, w) => { let g = -1e9; for (let d = -w; d <= w; d += 4) g = Math.max(g, ground(x + d, y)); return g; }; // the lowest drawn ground within w of x
+    const inFake = (x, y, w) => [-1, 1].some((d) => fake.has((Math.round(y / T) - 1) * L.w + Math.floor((x + d * (w / 2 + 12)) / T))); // a secret wall's piece would be drawn over it
+    const note = (k, x, y, w, h, flip, foot) => decor.push({ k, x, y, w, h, flip, foot });
+    // a picture on its own canvas at RES, toned and mirrored, with room for `pad` world px round it
+    const toned = (im, w, h, flip, filter, pad = 0) => {
+      const o = document.createElement("canvas"); o.width = Math.ceil((w + pad * 2) * RES); o.height = Math.ceil((h + pad * 2) * RES);
+      const c = o.getContext("2d"); c.setTransform(RES, 0, 0, RES, pad * RES, pad * RES); c.filter = filter;
+      if (flip) { c.translate(w, 0); c.scale(-1, 1); }
+      c.drawImage(im, 0, 0, w, h); c.setTransform(1, 0, 0, 1, 0, 0); c.filter = "none";
+      return c;
     };
+    // a stalagmite cluster: the area's own stone, its feet 24 px deep among the floor's stones; above the floor it gets
+    // the same ink rim as the rock, so the ledge's outline runs up round it and down again in one line
+    const SINK = 24, RIM = 5;
+    const putStal = (p) => {
+      const last = placed.filter((q) => q.v && Math.abs(q.x - p.x) < 9 * T && Math.abs(q.y - p.y) < 4 * T), near = last.some((q) => Math.abs(q.x - p.x) < 3 * T);
+      const first = Math.floor(rng(seed * 53 + Math.round(p.x))() * 4), order = [0, 1, 2, 3].map((i) => ((first + i) % 4) + 1);
+      const used = (v) => placed.filter((q) => q.v === v).length;
+      order.sort((a, b) => used(a) - used(b) || (near ? (a % 2) - (b % 2) : 0)); // (never a neighbour's twin; next to another, a slim one)
+      const rooted = (x, y, w) => [-1, 1].every((d) => inkAt(x + d * w * 0.46, y - 12) && inkAt(x + d * w * 0.4, y - 4)); // (no foot sticks out of a ledge's end)
+      const inTheWay = (x, w) => { // a secret wall's piece or a bridge's stem is drawn over it
+        const r = Math.round(p.y / T), c0 = Math.floor((x - w / 2 - 30) / T), c1 = Math.floor((x + w / 2 + 30) / T);
+        for (let c = c0; c <= c1; c++) { for (let q = r - 3; q <= r + 1; q++) if (fake.has(q * L.w + c) || L.bridges.some((b) => b.cells.includes(q * L.w + c))) return true; }
+        return false;
+      };
+      for (const f of [1, 0.85, 0.7, 0.6]) for (const v of order) for (const dx of [0, -8, 8, -16, 16]) {
+        const k = `d_stal${area}_${v}`, im = img(k), kk = p.kk * f, h = SB.ART[k].h * kk, w = im.width * h / im.height, x = p.x + dx, y = low(x, p.y, w * 0.4) + SINK * kk + 4;
+        if (last.some((q) => q.v === v && Math.abs(q.x - x) < 5 * T)) continue;
+        if (!rooted(x, y, w) || inTheWay(x, w) || crosses(k, x, y, 0.5, 1, p.flip, kk, 1 - (SINK * kk + 22) / h)) continue;
+        p.x = x;
+        p.v = v;
+        const x0 = p.x - w / 2, y0 = y - h, a = toned(im, w, h, p.flip, "brightness(0.94)", RIM), o = document.createElement("canvas"); o.width = a.canvas.width; o.height = a.canvas.height;
+        const c = o.getContext("2d");
+        for (let i = 0; i < 24; i++) c.drawImage(a.canvas, Math.cos(i * Math.PI / 12) * RIM * RES, Math.sin(i * Math.PI / 12) * RIM * RES);
+        c.globalCompositeOperation = "source-in"; c.fillStyle = "#17121c"; c.fillRect(0, 0, o.width, o.height);
+        c.globalCompositeOperation = "destination-out"; c.drawImage(mask(0, solid, w + RIM * 2, h + RIM * 2, x0 - RIM, y0 - RIM), 0, 0); // (no rim down among the stones)
+        c.globalCompositeOperation = "source-over"; c.drawImage(a.canvas, 0, 0);
+        blit(ctx, o, x0 - RIM, y0 - RIM);
+        note(k, x0, y0, w, h, p.flip, [p.x, low(p.x, p.y, w * 0.4) + 5]);
+        return;
+      }
+    };
+    // mushrooms grow from behind the ledge's edge: all their feet are under its outline
+    const putShroom = (p) => {
+      const k = "d_shroom", im = img(k), h = SB.ART[k].h * p.kk, w = im.width * h / im.height, y = low(p.x, p.y, w * 0.36) + 6;
+      if (inFake(p.x, p.y, w) || crosses(k, p.x, y, 0.5, 1, p.flip, p.kk)) return;
+      const x0 = Math.round((p.x - w / 2) * RES) / RES, y0 = Math.round((y - h) * RES) / RES, c = toned(im, w, h, p.flip, "saturate(0.7) brightness(0.9)");
+      c.globalCompositeOperation = "destination-out"; c.drawImage(stoneC, -Math.round(x0 * RES), -Math.round(y0 * RES));
+      blit(ctx, c.canvas, x0, y0);
+      note(k, x0, y0, w, h, p.flip, [p.x, y]);
+    };
+    // moss lies over the ledge's edge: each column is moved up or down with the ground under it, so it drapes over the bumps
+    const MOSS = ["saturate(0.55) brightness(0.85)", "saturate(0.5) brightness(0.78) hue-rotate(28deg)", "saturate(0.5) brightness(0.85)", "saturate(0.45) brightness(0.7) hue-rotate(34deg)"][area];
+    const putMoss = (p) => {
+      const k = "d_moss", im = img(k), w = SB.ART[k].w * p.kk, h = im.height * w / im.width;
+      for (let d = 0; d <= 20; d += 4) { const s = [1, -1].find((q) => !inFake(p.x + q * d, p.y, w)); if (s) { p.x += s * d; break; } }
+      if (inFake(p.x, p.y, w)) return;
+      const x0 = p.x - w / 2, a = toned(im, w, h, p.flip, MOSS).canvas;
+      // (a wall beside it is not ground)
+      const at = (x) => { let s = 0, n = 0; for (let d = -6; d <= 6; d += 2) { const g = ground(x + d, p.y); if (g > p.y - 28) { s += g; n++; } } return n ? s / n : null; }, mid = at(p.x) ?? p.y - 14;
+      let top = 1e9, bot = -1e9;
+      for (let u = 0; u < a.width; u++) {
+        const y = Math.max(mid - 12, Math.min(mid + 12, at(x0 + (u + 0.5) / RES) ?? mid)) + 11 - h;
+        ctx.drawImage(a, u, 0, 1, a.height, x0 + u / RES, y, 1 / RES + 0.02, h); top = Math.min(top, y); bot = Math.max(bot, y + h);
+      }
+      note(k, x0, top, w, bot - top, p.flip, [p.x, mid + 5]);
+    };
+    const settle = () => { for (const [k, f] of [["stal", putStal], ["shroom", putShroom], ["moss", putMoss]]) placed.filter((p) => p.k === k).forEach(f); };
     // corner cobwebs: the Flow web's two straight edges run along its top row and right column (~9 and ~250 of
     // 261 x 259) and meet top right. A web only sits in a real corner: both edges tucked under the rock's ink outline
     // all along (the web is drawn under the rock), its corner pushed out of the drawn corner as far as that allows,
@@ -237,9 +300,9 @@
       if (solid(c, r) && !solid(c, r - 1) && !busy.has(`${c},${r - 1}`)) {
         const x = (c + 0.5) * T + (rand() - 0.5) * 14, y = ground(x, r * T) + 5, k = rand(), fl = rand() < 0.5, sz = 0.8 + rand() * 0.4; // (feet on the drawn ground)
         if (Math.abs(ground(x - 12, r * T) + 5 - y) > 10 || Math.abs(ground(x + 12, r * T) + 5 - y) > 10) { /* a steep shoulder: it would hang off it */ }
-        else if (k < 0.1) put("d_stalagmite", x, y, 0.5, 0.94, fl, sz);
-        else if (k < 0.2) put("d_shroom", x, y, 0.5, 0.92, fl, sz);
-        else if (k < 0.56) put("d_moss", x, y, 0.5, 0.7, fl, sz);
+        else if (k < 0.1) place("stal", x, r * T, fl, sz);
+        else if (k < 0.2) place("shroom", x, r * T, fl, sz);
+        else if (k < 0.56) place("moss", x, r * T, fl, sz);
         rand(); rand();
       }
       // corner cobwebs where a ceiling meets a wall
@@ -262,7 +325,29 @@
         }
       }
     }
-    ctx.filter = "none";
+    settle();
+    // For Play, to root its own sprites in the rock (only while the scene is set up: it holds the full-size canvases).
+    // lip: the rock in the box (x, y, w, h), its outline moved down by `shift`, cut to `shape` (a picture filling the box)
+    const lip = (k, x, y, w, h, shift = 0, shape = null) => {
+      x = Math.floor(x); y = Math.floor(y); w = Math.ceil(w); h = Math.ceil(h);
+      const o = canvas(scene, k, w, h), c = o.ctx, tx = document.createElement("canvas"); tx.width = o.tex.width; tx.height = o.tex.height;
+      blit(c, mask(6, solid, w, h, x, y - shift));
+      c.globalCompositeOperation = "source-in"; c.fillStyle = "#17121c"; c.fillRect(0, 0, w, h); c.globalCompositeOperation = "source-over";
+      const t = tx.getContext("2d"); t.drawImage(rockTex.canvas, -Math.round(x * RES), -Math.round(y * RES));
+      t.globalCompositeOperation = "destination-in"; t.drawImage(mask(0, solid, w, h, x, y - shift), 0, 0);
+      blit(c, tx);
+      if (shape) { c.globalCompositeOperation = "destination-in"; c.drawImage(shape, 0, 0, w, h); }
+      o.tex.refresh();
+      return { key: k, x, y };
+    };
+    // a sprite's picture without what the rock hides: its point (px, py) sits at (x, y), turned by `turn` quarter turns
+    const tuck = (k, src, s, x, y, px, py, turn) => {
+      const im = img(src), o = texCanvas(scene, k, im.width, im.height), c = o.ctx;
+      c.drawImage(im, 0, 0); c.globalCompositeOperation = "destination-out";
+      c.translate(px * im.width, py * im.height); c.rotate(-turn * Math.PI / 2); c.scale(s, s); c.translate(-x, -y); c.drawImage(stoneC, 0, 0, W, H);
+      o.tex.refresh();
+      return k;
+    };
     // cut into GPU-friendly chunks
     const chunks = [], C = 2048;
     for (let y = 0; y < main.height; y += C) for (let x = 0; x < main.width; x += C) {
@@ -272,7 +357,7 @@
       o.tex.refresh();
       chunks.push({ key: k, x: x / RES, y: y / RES });
     }
-    return { res: RES, chunks, decor, art: { w: art.w, h: art.h, d: art.d }, rock: new URLSearchParams(location.search).has("audit") ? mask(6, solid) : null };
+    return { res: RES, chunks, decor, lip, tuck, inkAt, art: { w: art.w, h: art.h, d: art.d }, rock: new URLSearchParams(location.search).has("audit") ? mask(6, solid) : null };
   };
 })(window);
 

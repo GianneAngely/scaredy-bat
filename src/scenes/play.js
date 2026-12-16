@@ -10,6 +10,9 @@
   const AREA_END = { 4: "area1", 9: "area2", 14: "area3", 19: "ending" };
   const DANGER = 0xff4f9a; // every hazard glows this pink; nothing else in the cave does
   const INK = "#1d1622";
+  // a stalactite's picture starts this far above its ceiling tile's edge: the root is hidden in the rock, its tip is
+  // 42 px below the edge (the sim's hit box ends at 38)
+  const STAL_UP = 20;
   // the nest picture's bowl: its inner lip is an ellipse (fractions of the picture: centre, half width, half height,
   // measured on assets/art/nest.png); nestLipY(u) is the lip's lower edge at u across the picture (0..1), as a
   // fraction of the picture's height. The front rim is everything below that edge (its ink line included).
@@ -77,13 +80,18 @@ const nestFront = (scene) => {
       // from the same picture) in front of them, so friends and Pip sit inside the bowl. It grows with the friends.
       this.nestBack = SB.fit(this.add.image(L.nest.x, L.nest.y + 8, "nest").setOrigin(0.5, 0.78).setDepth(4), "nest", L.nest.k || 1);
       this.nestFront = this.add.image(L.nest.x, L.nest.y + 8, nestFront(this)).setOrigin(0.5, 0.78).setScale(this.nestBack.scale).setDepth(4.6);
+      // the nest sits in a hollow: the ledge's outline runs once more across the foot of the bowl
+      const lipAt = (l, depth) => this.add.image(l.x, l.y, l.key).setOrigin(0).setScale(k).setDepth(depth);
+      { const n = this.nestBack, x = n.x - n.displayWidth / 2, y = n.y - n.displayHeight * 0.78; let g = L.nest.y; while (cave.inkAt(n.x, g - 1)) g--;
+        lipAt(cave.lip("cave_nest", x, y, n.displayWidth, n.displayHeight, y + n.displayHeight * 0.86 - g, this.textures.get("nest").getSourceImage()), 4.65); }
       // glow mushrooms: foot on the drawn ground, moved a little sideways if a wall's outline would cut into the cap
       this.mush = w.mushrooms.map((m) => {
         const o = SB.fit(this.add.image(m.x, this.groundY(m.x, m.y) + 6, "mush_off").setOrigin(0.5, 1).setDepth(3)), art = (x, y) => this.rockAt(x, y);
         const A = alphaOf(this, "mush_off"), cap = (dx) => { for (let v = 0; v < A.h / 2; v++) for (let u = 0; u < A.w; u++) if (A.a[v * A.w + u] && art(o.x + dx - o.displayWidth / 2 + ((u + 0.5) / A.w) * o.displayWidth, o.y - o.displayHeight + ((v + 0.5) / A.h) * o.displayHeight)) return true; return false; };
         const dx = [0, -6, 6, -12, 12, -18, 18].find((d) => !cap(d)) ?? 0;
-        return o.setX(m.x + dx).setY(this.groundY(m.x + dx, m.y) + 6);
+        return o.setX(m.x + dx).setY(this.groundY(m.x + dx, m.y) + 10);
       });
+      this.mush.forEach((o, i) => lipAt(cave.lip(`cave_mush${i}`, o.x - 20, o.y - 16, 40, 24), 3.1)); // (its foot is behind the ledge's edge)
       // soft dirt: frames of the quilted soil texture, one per tile
       this.dirtS = new Map(L.dirt.map((i) => [i, this.add.image((i % L.w) * T - 20, Math.floor(i / L.w) * T - 20, "cave_dirt", `d${i}`).setOrigin(0).setScale(k).setDepth(2)]));
       // wet puddles: a three-slice of the Flow puddle (round ends, the middle stretched along the run)
@@ -108,18 +116,23 @@ const nestFront = (scene) => {
         const r = Math.floor(b.cells[0] / L.w), c = b.cells[Math.floor((n - 1) / 2)] % L.w;
         let fr = r + 1;
         while (fr < L.h && !w.solidAt(c, fr)) fr++;
-        const top = r * T + SB.C.CAP_BOT - 8, len = fr * T - 4 - top, st = this.textures.get(stemTex(this)).getSourceImage(), k = 26 / st.width;
+        const top = r * T + SB.C.CAP_BOT - 8, len = fr * T + 8 - top, st = this.textures.get(stemTex(this)).getSourceImage(), k = 26 / st.width;
         this.stemS[this.stemS.length] = this.add.nineslice(b.x, top, "bridge_stem", undefined, st.width, Math.max(st.height, len / k), 0, 0, 12, 44).setOrigin(0.5, 0).setScale(k).setDepth(2.9);
+        lipAt(cave.lip(`cave_stem${this.stemS.length}`, b.x - 20, fr * T - 26, 40, 30), 2.95);
         return img.setScale(((n + 0.7) * T) / img.width);
       });
       const glow = (o) => { o.preFX?.setPadding(10); o.preFX?.addGlow(DANGER, 3, 0, false, 0.1, 8); return o; };
-      this.stalS = w.stal.map((s) => glow(SB.fit(this.add.image(s.x, s.y0 - 4, "stal").setOrigin(0.5, 0).setDepth(6))));
+      this.stalS = w.stal.map((s) => glow(SB.fit(this.add.image(s.x, s.y0 - STAL_UP, "stal").setOrigin(0.5, 0).setDepth(6), "stal", 1.35)));
+      // (they grow from behind the ceiling's edge)
+      this.stalS.forEach((o, i) => lipAt(cave.lip(`cave_stal${i}`, o.x - 26, o.y - 10, 52, 50), 6.1));
       this.threadG = this.add.graphics().setDepth(6);
       this.spiderS = w.spiders.map((s) => glow(SB.fit(this.add.image(s.x, s.y, "spider").setDepth(7))));
       this.dripS = L.drips.map((d) => glow(SB.fit(this.add.image(d.x, d.y0 + 2, "drop").setOrigin(0.5, 0.2).setDepth(6))));
       this.dropS = [];
       // gems grow out of the rock (see snapGems in world.js): base on the surface, pointing away from it; a faint glow
-      this.gemS = w.gems.map((g) => { const im = SB.fit(this.add.image(g.bx, g.by, "d_crystal").setOrigin(0.5, 0.94).setAngle(g.dir * 90).setDepth(24).setVisible(false)); im.preFX?.setPadding(8); im.preFX?.addGlow(0xbfeaff, 1.2, 0, false, 0.1, 6); return im; });
+      this.gemS = w.gems.map((g, i) => { const n = [[0, 1], [-1, 0], [0, -1], [1, 0]][g.dir], x = g.bx + n[0] * 3, y = g.by + n[1] * 3, src = this.textures.get("d_crystal").getSourceImage();
+        const im = SB.fit(this.add.image(x, y, cave.tuck(`cave_gem${i}`, "d_crystal", src.height / SB.ART.d_crystal.h, x, y, 0.5, 0.94, g.dir)).setOrigin(0.5, 0.94).setAngle(g.dir * 90).setDepth(24).setVisible(false), "d_crystal"); im.preFX?.setPadding(8); im.preFX?.addGlow(0xbfeaff, 1.2, 0, false, 0.1, 6); return im; });
+      cave.lip = cave.tuck = null; // (frees the full-size canvases)
       this.friendS = w.friends.map((f) => SB.fit(this.add.image(f.x, f.y + SB.C.F_HH, `f_${f.kind}`).setOrigin(0.5, 1).setDepth(5).setVisible(false)));
       this.friendBorn = w.friends.map(() => -9); // when each friend was found (for its happy bounce)
       this.homeOrder = []; this.homeFrom = []; this.nudges = {}; // who came home in which order, and where each hopped in from
@@ -755,7 +768,7 @@ const nestFront = (scene) => {
       w.stal.forEach((s, i) => {
         const img = this.stalS[i];
         img.setVisible(s.state !== "gone");
-        img.setPosition(s.x + (s.state === "shake" ? Math.sin(now / 25) * 2.5 : 0), s.y - 4).setAngle(s.state === "hang" ? Math.sin(now / 500 + i) * 3 : 0);
+        img.setPosition(s.x + (s.state === "shake" ? Math.sin(now / 25) * 2.5 : 0), s.y - STAL_UP).setAngle(s.state === "hang" ? Math.sin(now / 500 + i) * 3 : 0);
       });
       const tg = this.threadG.clear().lineStyle(2, 0xe8e2f0, 0.8);
       w.spiders.forEach((s, i) => {

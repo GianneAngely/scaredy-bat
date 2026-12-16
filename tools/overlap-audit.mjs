@@ -126,7 +126,8 @@ const LAYOUT = `(() => {
   }
   for (const [name, db, da, d] of decor) {
     if (d.k === "d_cobweb" || d.k === "d_moss") continue; // (webs: below; moss lies on rock)
-    const r = O.both(db, da, rock, (x, y) => y > db[1] + (db[3] - db[1]) * 0.5); if (r.n) out.push({ who: name, what: "crosses a wall", n: r.depth, at: r.at });
+    // (a stalagmite's foot is sunk in the floor on purpose: everything from 26 px above the ground up must be clear)
+    const r = O.both(db, da, rock, (x, y) => y > (d.k.startsWith("d_stal") ? d.foot[1] - 26 : db[1] + (db[3] - db[1]) * 0.5)); if (r.n) out.push({ who: name, what: "crosses a wall", n: r.depth, at: r.at });
   }
   // corner webs sit only where a ceiling meets a wall: the Flow web's two straight edges (its fullest top row and
   // right column, mirrored when flipped) hidden in rock all along, and no rock across its body more than 22 px from
