@@ -26,8 +26,8 @@
     // HUD and menus
     bell_on: { h: 40 }, bell_off: { h: 40 }, star_on: { h: 40 }, star_off: { h: 40 },
     btn: {}, btn_cream: {}, btn_round: {}, panel: {}, cell: {}, cell_lock: {}, icon_gear: {}, icon_sound: {}, icon_mute: {},
-    // cave pieces, per area 0-3
-    bg_0: {}, bg_1: {}, bg_2: {}, bg_3: {}, rock_0: {}, rock_1: {}, rock_2: {}, rock_3: {},
+    // cave pieces, per area 0-3 (bg_0: behind the cave list)
+    bg_0: {}, wall_0: {}, wall_1: {}, wall_2: {}, wall_3: {}, rock_0: {}, rock_1: {}, rock_2: {}, rock_3: {},
     d_moss: { w: 56 }, d_mossdrip: { w: 52 }, d_stalagmite: { h: 70 }, d_crystal: { h: 40 }, d_shroom: { h: 40 }, d_cobweb: { w: 70 },
     title: {}, title_tall: {},
   };
@@ -89,14 +89,16 @@
 
   SB.has = (scene, key) => scene.textures.exists(key) && key !== "__MISSING";
 
-  // decode every packed image once, then call done (the Boot scene waits for this)
+  // decode every packed image once, then call done (the Boot scene waits for this). The 2048 px cave tiles stay plain
+  // images: only SB.drawCave draws with them, and as textures they would take 128 MB of GPU memory.
+  SB.tiles = {};
   SB.loadArt = function (scene, done) {
     const data = SB.ART_DATA || {}, keys = Object.keys(data).filter((k) => !scene.textures.exists(k));
     let left = keys.length;
     if (!left) return done();
     for (const k of keys) {
       const img = new Image();
-      img.onload = () => { scene.textures.addImage(k, img); if (--left === 0) done(); };
+      img.onload = () => { if (/^(rock|wall)_/.test(k)) SB.tiles[k] = img; else scene.textures.addImage(k, img); if (--left === 0) done(); };
       img.onerror = () => { console.warn("art failed", k); if (--left === 0) done(); };
       img.src = data[k];
     }

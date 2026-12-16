@@ -4,7 +4,7 @@
 Sprites are resized to 4x their in-game size (SB.ART in src/render/sprites.js; Pip poses share pip_mid's scale),
 never upscaled, which stays sharp on 3x phone screens and on HUD icons drawn bigger than their world size.
 The title art and the story panels keep their full Flow resolution (2K downloads, sharp on 2x desktops and
-tablets); other backgrounds and textures are capped at 1600 px. Run: python3 tools/pack-art.py
+tablets), and so do the rock and back-wall tiles (2 px per world px for the rock); other backgrounds and textures are capped at 1600 px. Run: python3 tools/pack-art.py
 """
 import base64, io, json, pathlib, re, subprocess, tempfile
 from PIL import Image
@@ -29,7 +29,7 @@ for key, p in files.items():
     elif "w" in s:
         scale = s["w"] * K / im.width
     else:
-        scale = 1 if key.startswith(("title", "st_")) else min(1, 1600 / max(im.size))
+        scale = 1 if key.startswith(("title", "st_", "rock_", "wall_")) else min(1, 1600 / max(im.size))
     scale = min(scale, 1.0)
     if scale < 1:
         im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)

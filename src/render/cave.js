@@ -14,8 +14,8 @@
     { air: "#283458", airLight: "#34426d", airDeep: "#212b4a", rock: "#4b5278", rockTop: "#626a94", moss: "#7cc86a", accent: "#f6c445", crystal: "#9fd8e8", stars: true },
   ];
 
-  // Flow-made cave: the area's back-wall painting and rock texture (quilted from random patches so no seam or
-  // mirror shows), the rock cut to the level's shape with a dark ink rim, and Flow-made decor sprites (moss,
+  // Flow-made cave: the area's back wall and rock (repeating tiles laid from whole Flow stones by tools/rock-tile.py,
+  // so every edge is a stone's own ink line), the rock cut to the level's shape with a dark ink rim, and Flow-made decor sprites (moss,
   // stalagmites, mushrooms, cobwebs) set along floors and corners. Decor is toned down toward the rock colour so it
   // never reads as a hazard (hazards keep their bright colours and a pink glow). Blue crystals are not decor: they
   // are the gems. Also makes `${key}_dirt` (soft dirt, quilted brown soil with frames "d<i>" per tile) and
@@ -35,10 +35,14 @@
     const ctx = main.getContext("2d"); ctx.setTransform(RES, 0, 0, RES, 0, 0);
     const fake = new Set(L.fake);
     const solid = (c, r) => c < 0 || r < 0 || c >= L.w || r >= L.h || L.solid[r * L.w + c] === 1;
-    // Fill the canvas from a Flow texture with no repeat and no mirror: overlapping soft-edged patches cut
-    // from random spots of the texture, laid on a jittered grid in random order so every point sits inside a
-    // patch's solid core. tw: how wide the whole texture image is drawn; size: patch size in px.
-    const quilt = (c2, im, tw, size, sd) => quiltBox(c2, im, tw, size, sd, 0, 0, W, H);
+    // fill the canvas with a repeating tile drawn tw world px wide, from a different spot in each cave
+    const tile = (c2, im, tw, sd) => {
+      const pr = rng(sd), dx = pr() * tw, dy = pr() * tw, k = tw / im.width;
+      c2.save(); c2.translate(-dx, -dy); c2.scale(k, k);
+      c2.fillStyle = c2.createPattern(im, "repeat"); c2.fillRect(dx / k, dy / k, W / k, H / k); c2.restore();
+    };
+    // soft dirt: overlapping soft-edged patches cut from random spots of the (plain brown) soil, laid on a jittered
+    // grid in random order. tw: how wide the whole texture image is drawn; size: patch size in px.
     const quiltBox = (c2, im, tw, size, sd, X0, Y0, BW, BH) => {
       const k = tw / im.width, P = Math.round(size), S = P * 0.55, pr = rng(sd);
       const PR = Math.ceil(P * RES), patch = document.createElement("canvas"); patch.width = patch.height = PR; // P world px at RES
@@ -58,7 +62,7 @@
     };
     const layer = () => { const c = document.createElement("canvas"); c.width = main.width; c.height = main.height; const x = c.getContext("2d"); x.setTransform(RES, 0, 0, RES, 0, 0); return x; };
     // back wall
-    quilt(ctx, img(`bg_${area}`), 20 * T, 9 * T, seed * 17 + area);
+    tile(ctx, SB.tiles[`wall_${area}`], 1440, seed * 17 + area);
     // push the back wall back: a wash of the area's air colour, so the rock in front reads clearly
     ctx.globalAlpha = 0.72; ctx.fillStyle = SB.AREA_PAL[area].airDeep; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
     // rock mask from wobbly blobs per rock tile (inner tiles filled square so there are no pinholes)
@@ -81,6 +85,8 @@
         blob(m, (c + 0.5) * T + (rand() - 0.5) * 6, (r + 0.5) * T + (rand() - 0.5) * 6, T * 0.74 + grow, rand, 8, 0.16);
         m.fill();
       }
+      // where four rock tiles meet the round blobs can leave a speck of ink showing inside a two-tile ledge
+      if (!grow) for (let r = 1; r < L.h; r++) for (let c = 1; c < L.w; c++) if (is(c, r) && is(c - 1, r) && is(c, r - 1) && is(c - 1, r - 1)) m.fillRect(c * T - 14, r * T - 14, 28, 28);
     };
     // a rock-like piece over the tiles where is(c, r) on its own texture: ink rim + quilted texture
     const piece = (k, is, cells, tw, sd) => {
@@ -106,7 +112,7 @@
     };
     const bgCopy = layer(); blit(bgCopy, main);
     const rockTex = layer();
-    quilt(rockTex, img(`rock_${area}`), 7 * T, 4 * T, seed * 131 + area);
+    tile(rockTex, SB.tiles[`rock_${area}`], 1024, seed * 131 + area);
     const stone = (is) => {
       const out = layer();
       blit(out, mask(6, is));
