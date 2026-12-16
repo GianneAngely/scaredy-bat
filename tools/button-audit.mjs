@@ -12,7 +12,10 @@ const active = async () => (await t.scenes()).join(",");
 const fresh = async (q = "") => { await t.go(""); await t.clear(); await t.go(q); await sleep(q ? 600 : 2600); };
 const playing = () => t.ev(`(()=>{const s=${S("Play")};return !!s&&s.scene.isActive()&&!s.scene.isPaused()&&s.started&&!s.overlay})()`);
 const bat = () => t.ev(`[${S("Play")}.w.bat.x|0,${S("Play")}.w.bat.y|0]`);
-const startCard = async () => { if (touch) await t.click(195, 400); else await t.key("Enter"); await sleep(700); };
+// a card takes taps and keys a moment after it opens, in game time (so a held key cannot skip it); a slow headless page
+// gets there later than the clock
+const cardReady = async () => { for (let i = 0; i < 50 && !(await t.ev(`${S("Play")}.input.keyboard.listenerCount("keydown")`)); i++) await sleep(100); };
+const startCard = async () => { await cardReady(); if (touch) await t.click(195, 400); else await t.key("Enter"); await sleep(700); };
 
 try {
   // ---- Title: every button first, on a fresh save ----
@@ -102,8 +105,9 @@ try {
     await t.key("c"); await t.key("c"); await sleep(300);
     check("C cycles back to the first scheme", await t.ev("SB.defaultScheme()") === sch);
     await sleep(1000);
+    await t.ev(`window.__old=${S("Play")}.w;0`); // (a restart makes a new world; its clock alone depends on the machine's speed)
     await t.key("r"); await sleep(900);
-    check("R restarts the cave", await t.ev(`${S("Play")}.w.t`) < 1.5 && await playing());
+    check("R restarts the cave", await t.ev(`${S("Play")}.w!==window.__old`) && await playing());
   } else {
     // touch: drag to fly, quick tap to ping (the default scheme on a phone)
     check("phones default to Drag", await t.ev("SB.defaultScheme()") === "drag");
@@ -123,8 +127,9 @@ try {
   // ---- Pause card buttons ----
   await t.press(`${S("Play")}.pauseBtn`);
   await sleep(600);
+  await t.ev(`window.__old=${S("Play")}.w;0`);
   await t.press(`${S("Pause")}.btns[1]`); await sleep(800);
-  check("Pause Restart restarts the cave and plays", await t.ev(`${S("Play")}.w.t`) < 1.5 && await playing() && !(await active()).includes("Pause"));
+  check("Pause Restart restarts the cave and plays", await t.ev(`${S("Play")}.w!==window.__old`) && await playing() && !(await active()).includes("Pause"));
   await t.press(`${S("Play")}.pauseBtn`);
   await t.press(`${S("Pause")}.btns[2]`);
   check("Pause Settings opens Settings over the pause card", (await active()).endsWith("Settings") && await t.ev(`${S("Pause")}.scene.isPaused()`), await active());
@@ -178,9 +183,9 @@ try {
   check("win card Next is the primary (teal) button, Again and Levels cream", await t.ev(`(()=>{const b=${S("Play")}.overlay.btns;return b[1].bg.texture.key==="btn_primary"&&b[0].bg.texture.key==="btn_cream"&&b[2].bg.texture.key==="btn_cream"&&(Math.abs(b[0].y-b[1].y)<2?b[0].x<b[1].x&&b[1].x<b[2].x:b[0].y<b[1].y&&b[1].y<b[2].y)})()`)); // (a row, or a column on phones: Next in the middle)
   await t.press(`${S("Play")}.overlay.btns[1]`); await sleep(700);
   check("win card Next opens the next cave", await t.ev(`${S("Play")}.levelIdx`) === 1 && (await active()) === "Play", await active());
-  await win(1);
+  await win(1); await t.ev(`window.__old=${S("Play")}.w;0`);
   await t.press(`${S("Play")}.overlay.btns[0]`); await sleep(700);
-  check("win card Again replays the same cave", await t.ev(`${S("Play")}.levelIdx`) === 1 && await t.ev(`${S("Play")}.w.t`) < 1.5 && !(await t.ev(`${S("Play")}.w.done`)));
+  check("win card Again replays the same cave", await t.ev(`${S("Play")}.levelIdx`) === 1 && await t.ev(`${S("Play")}.w!==window.__old`) && !(await t.ev(`${S("Play")}.w.done`)));
   await win(1);
   await t.press(`${S("Play")}.overlay.btns[2]`); await sleep(700);
   check("win card Levels opens the cave list", (await active()) === "Select");
@@ -191,7 +196,7 @@ try {
   check("that story's Skip goes on to the next cave", (await active()) === "Play" && await t.ev(`${S("Play")}.levelIdx`) === 5);
   if (!touch) {
     await win(2);
-    await t.key("Enter"); await sleep(800);
+    await cardReady(); await t.key("Enter"); await sleep(800);
     check("win card Enter = Next", await t.ev(`${S("Play")}.levelIdx`) === 3);
   }
   await win(19);

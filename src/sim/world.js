@@ -65,12 +65,14 @@
         else if (ch === "P") L.start = { x, y };
         else if (ch === "N") L.nest = { x, y: (r + 1) * T };
         else if (ch === "M") L.mushrooms.push({ x, y: (r + 1) * T });
-        else if (ch === "v") L.stal.push({ c, r, x, y0: r * T });
-        else if (ch === "s") {
+        else if (ch === "s" || ch === "v" || ch === "d") {
+          // spiders, stalactites and drips hang from the ceiling above them (nothing floats)
           let top = r;
           while (top > 0 && !solidCh(c, top - 1)) top--;
-          L.spiders.push({ c, r, x, top: top * T + 6, low: y, phase: (c * 1.7 + r) % 6.28 });
-        } else if (ch === "d") L.drips.push({ c, r, x: x + 6, y0: r * T + 4, phase: (c * 0.37) % C.DRIP_EVERY });
+          if (ch === "s") L.spiders.push({ c, r, x, top: top * T + 6, low: y, phase: (c * 1.7 + r) % 6.28 });
+          else if (ch === "v") L.stal.push({ c, r: top, x, y0: top * T });
+          else L.drips.push({ c, r: top, x: x + 6, y0: top * T + 4, phase: (c * 0.37) % C.DRIP_EVERY });
+        }
         else if (ch === "f") L.fireflies.push({ x, y });
         else if (ch === "g") L.gems.push({ x, y });
         else if (ch === "o") L.fake.push(i);

@@ -116,7 +116,8 @@
       out.globalCompositeOperation = "source-over"; blit(out, rock.canvas);
       return out.canvas;
     };
-    blit(ctx, stone(solid));
+    const stoneC = stone(solid); // (kept: corner webs are cut by it, so they tuck under the rock)
+    blit(ctx, stoneC);
     // secret walls: the same cave with the secret tiles drawn as rock, cut out around each secret, laid over the
     // open air the cave shows there (Play fades it out once a ping finds it)
     if (L.secrets.length) {
@@ -146,13 +147,17 @@
 
     // the rock with its ink outline as a 2 px grid, so sprites can keep out of it (Play.nudge); ?audit also keeps the
     // full-size mask for tools/overlap-audit.mjs
-    const lo = document.createElement("canvas"); lo.width = Math.ceil(W / 2); lo.height = Math.ceil(H / 2);
-    const lc = lo.getContext("2d"); lc.setTransform(0.5, 0, 0, 0.5, 0, 0); maskInto(lc, 9, solid); // (the ink outline + 3 px to spare)
-    const px = lc.getImageData(0, 0, lo.width, lo.height).data, art = new Uint8Array(lo.width * lo.height);
-    for (let i = 0; i < art.length; i++) art[i] = px[i * 4 + 3] > 128 ? 1 : 0;
-    const artAt = (x, y) => { const u = Math.floor(x / 2), v = Math.floor(y / 2); return u < 0 || v < 0 || u >= lo.width || v >= lo.height || art[v * lo.width + u] === 1; };
-    // where the drawn ground is above a floor tile's edge y at x (the outline bulges up to ~24 px above it)
-    const ground = (x, y) => { let g = y; while (g > y - 30 && artAt(x, g - 1)) g -= 2; return g; };
+    const grid = (grow) => {
+      const lo = document.createElement("canvas"); lo.width = Math.ceil(W / 2); lo.height = Math.ceil(H / 2);
+      const lc = lo.getContext("2d"); lc.setTransform(0.5, 0, 0, 0.5, 0, 0); maskInto(lc, grow, solid);
+      const px = lc.getImageData(0, 0, lo.width, lo.height).data, d = new Uint8Array(lo.width * lo.height);
+      for (let i = 0; i < d.length; i++) d[i] = px[i * 4 + 3] > 128 ? 1 : 0;
+      return { w: lo.width, h: lo.height, d, at: (x, y) => { const u = Math.floor(x / 2), v = Math.floor(y / 2); return u < 0 || v < 0 || u >= lo.width || v >= lo.height || d[v * lo.width + u] === 1; } };
+    };
+    const art = grid(9), artAt = art.at, inkAt = grid(6).at; // (the ink outline + 3 px to spare; the ink outline itself)
+    // where the drawn ground (the ink outline's top) is above a floor tile's edge y at x (the outline bulges up to
+    // ~24 px above it)
+    const ground = (x, y) => { let g = y; while (g > y - 30 && inkAt(x, g - 1)) g -= 2; return g; };
     // decor, kept away from gameplay things
     const busy = new Set(), mark = (x, y, w = 1) => { for (let dc = -w; dc <= w; dc++) busy.add(`${Math.floor(x / T) + dc},${Math.floor(y / T)}`); };
     mark(L.nest.x, L.nest.y - 1, 2); mark(L.start.x, L.start.y);
@@ -173,12 +178,51 @@
       return false;
     };
     const put = (k, x, y, ax, ay, flip, kk = 1) => {
-      if (k !== "d_moss" && k !== "d_cobweb" && crosses(k, x, y, ax, ay, flip, kk)) return;
+      if (k !== "d_moss" && crosses(k, x, y, ax, ay, flip, kk)) return;
       const im = img(k), a = SB.ART[k], s = (a.h ? a.h / im.height : a.w / im.width) * kk;
-      decor.push({ k, x: x - (flip ? 1 - ax : ax) * im.width * s, y: y - ay * im.height * s, w: im.width * s, h: im.height * s, flip });
+      decor.push({ k, x: x - (flip ? 1 - ax : ax) * im.width * s, y: y - ay * im.height * s, w: im.width * s, h: im.height * s, flip, foot: [x, y] });
       ctx.save(); ctx.translate(x, y); if (flip) ctx.scale(-1, 1);
       ctx.filter = k === "d_stalagmite" ? "saturate(0.15) brightness(0.72)" : k === "d_moss" ? "saturate(0.55) brightness(0.85)" : "saturate(0.7) brightness(0.9)";
       ctx.drawImage(im, -im.width * s * ax, -im.height * s * ay, im.width * s, im.height * s); ctx.restore();
+    };
+    // corner cobwebs: the Flow web's two straight edges run along its top row and right column (~9 and ~250 of
+    // 261 x 259) and meet top right. A web only sits in a real corner: both edges tucked under the rock's ink outline
+    // all along (the web is drawn under the rock), its corner pushed out of the drawn corner as far as that allows,
+    // most of it showing and no other rock across it. side: +1 the wall is on the right (as drawn), -1 on the left
+    // (mirrored). Returns the corner point or null.
+    const webFit = (c, r, side, w) => {
+      const im = img("d_cobweb"), k = w / im.width, len = 243 * k, X0 = side > 0 ? (c + 1) * T : c * T, Y0 = r * T;
+      const fits = (dx, dy) => {
+        const X = X0 - side * dx, Y = Y0 + dy;
+        for (let t = 0; t <= len; t += 2) if (!inkAt(X - side * t, Y + 3) || !inkAt(X - side * 3, Y + t)) return false;
+        return true;
+      };
+      let dx = -8, dy = -8;
+      if (!fits(dx, dy)) return null;
+      for (let i = 0; i < 3; i++) { while (dy < 30 && fits(dx, dy + 1)) dy++; while (dx < 30 && fits(dx + 1, dy)) dx++; }
+      const X = X0 - side * dx, Y = Y0 + dy, cv = document.createElement("canvas"); cv.width = Math.ceil(w); cv.height = Math.ceil(im.height * k);
+      const cx = cv.getContext("2d"); cx.drawImage(im, 0, 0, cv.width, cv.height);
+      const d = cx.getImageData(0, 0, cv.width, cv.height).data, x0 = X - (side > 0 ? 250 : im.width - 250) * k, y0 = Y - 9 * k;
+      let body = 0, shown = 0;
+      for (let v = 0; v < cv.height; v++) for (let u = 0; u < cv.width; u++) {
+        if (d[(v * cv.width + u) * 4 + 3] < 128) continue;
+        const x = x0 + (side > 0 ? u : cv.width - 1 - u) + 0.5, y = y0 + v + 0.5, e = Math.min(y - Y, side * (X - x));
+        if (e < 5) continue; // (the edges)
+        body++;
+        if (!inkAt(x, y)) shown++; else if (e > 22) return null; // (rock across the web, not just the outline's bumps)
+      }
+      return shown > body * 0.6 ? { X, Y, x0, y0, w, h: cv.height } : null;
+    };
+    const putWeb = (p, side) => {
+      const im = img("d_cobweb"), o = document.createElement("canvas"); o.width = Math.ceil(p.w * RES); o.height = Math.ceil(p.h * RES);
+      const oc = o.getContext("2d"), x0 = Math.round(p.x0 * RES), y0 = Math.round(p.y0 * RES);
+      decor.push({ k: "d_cobweb", x: x0 / RES, y: y0 / RES, w: o.width / RES, h: o.height / RES, flip: side < 0, corner: [p.X, p.Y] });
+      oc.filter = "saturate(0.7) brightness(0.9)";
+      if (side < 0) { oc.translate(o.width, 0); oc.scale(-1, 1); }
+      oc.drawImage(im, 0, 0, o.width, o.height);
+      oc.setTransform(1, 0, 0, 1, 0, 0); oc.filter = "none"; oc.globalCompositeOperation = "destination-out";
+      oc.drawImage(stoneC, -x0, -y0); // (the rock in front)
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(o, x0, y0); ctx.restore();
     };
     const rand = rng(seed * 31 + 7), webs = area === 2 ? 0.8 : 0.25;
     L.gems.forEach((g) => { for (let dr = -1; dr <= 1; dr++) mark(g.x, g.y + dr * T, 1); }); L.secrets.forEach((sec) => sec.cells.forEach((i) => busy.add(`${i % L.w},${Math.floor(i / L.w) - 1}`)));
@@ -186,7 +230,8 @@
       // floor: the rock tile below is solid, this one is air
       if (solid(c, r) && !solid(c, r - 1) && !busy.has(`${c},${r - 1}`)) {
         const x = (c + 0.5) * T + (rand() - 0.5) * 14, y = ground(x, r * T) + 5, k = rand(), fl = rand() < 0.5, sz = 0.8 + rand() * 0.4; // (feet on the drawn ground)
-        if (k < 0.1) put("d_stalagmite", x, y, 0.5, 0.94, fl, sz);
+        if (Math.abs(ground(x - 12, r * T) + 5 - y) > 10 || Math.abs(ground(x + 12, r * T) + 5 - y) > 10) { /* a steep shoulder: it would hang off it */ }
+        else if (k < 0.1) put("d_stalagmite", x, y, 0.5, 0.94, fl, sz);
         else if (k < 0.2) put("d_shroom", x, y, 0.5, 0.92, fl, sz);
         else if (k < 0.56) put("d_moss", x, y, 0.5, 0.7, fl, sz);
         rand(); rand();
@@ -194,7 +239,21 @@
       // corner cobwebs where a ceiling meets a wall
       if (c > 0 && c < L.w - 1 && !solid(c, r) && solid(c, r - 1)) {
         const side = solid(c - 1, r) ? -1 : solid(c + 1, r) ? 1 : 0;
-        if (side && !busy.has(`${c},${r}`) && rand() < webs) put("d_cobweb", side < 0 ? c * T - 4 : (c + 1) * T + 4, r * T - 4, 0, 0, side > 0, 0.8 + rand() * 0.5);
+        if (side && !busy.has(`${c},${r}`) && rand() < webs) {
+          const sz = 0.8 + rand() * 0.5; // (the same draws as before, so the rest of the decor stays where it was)
+          for (const f of [1, 0.8, 0.65]) {
+            if (SB.ART.d_cobweb.w * sz * f < 48) break; // (smaller reads as a scribble)
+            const p = webFit(c, r, side, SB.ART.d_cobweb.w * sz * f);
+            if (!p) continue;
+            // clear of gameplay things and of secret walls (their pieces are drawn over the cave)
+            let free = true;
+            for (let rr = Math.floor(p.y0 / T) - 1; rr <= Math.floor((p.y0 + p.h) / T) + 1 && free; rr++) for (let cc = Math.floor(p.x0 / T) - 1; cc <= Math.floor((p.x0 + p.w) / T) + 1; cc++) {
+              const inBox = rr >= Math.floor(p.y0 / T) && rr <= Math.floor((p.y0 + p.h) / T) && cc >= Math.floor(p.x0 / T) && cc <= Math.floor((p.x0 + p.w) / T);
+              if (fake.has(rr * L.w + cc) || (inBox && busy.has(`${cc},${rr}`))) { free = false; break; }
+            }
+            if (free) { putWeb(p, side); break; }
+          }
+        }
       }
     }
     ctx.filter = "none";
@@ -207,7 +266,7 @@
       o.tex.refresh();
       chunks.push({ key: k, x: x / RES, y: y / RES });
     }
-    return { res: RES, chunks, decor, art: { w: lo.width, h: lo.height, d: art }, rock: new URLSearchParams(location.search).has("audit") ? mask(6, solid) : null };
+    return { res: RES, chunks, decor, art: { w: art.w, h: art.h, d: art.d }, rock: new URLSearchParams(location.search).has("audit") ? mask(6, solid) : null };
   };
 })(window);
 

@@ -1,6 +1,6 @@
 // Overlap audit (headless Chrome, muted): does any character's art run into solid art, and does any prop float or
 // cross a wall?
-//   play: the test pilot plays every cave (?auto); about every 0.1 s Pip's and each visible friend's sprite (its real
+//   play: the test pilot plays every cave (?auto), stepped by hand; on every frame Pip's and each visible friend's sprite (its real
 //     alpha) is tested against the solid art: the rock with its ink outline, soft dirt, the mushroom bridges' caps
 //     and the nest
 //     (for whoever is drawn in front of it; inside the bowl, what the nest's front rim hides does not count). Glow
@@ -9,9 +9,12 @@
 //     a depth: how far one sprite runs into the other (a thin graze along an edge counts as its thickness).
 //   layout: every gem's base must sit in rock and its body must not run into rock, decor, webs, puddles, mushrooms,
 //     bridges or another gem; bridge stems and glow mushrooms must stand on rock; the upper half of every standing prop
-//     (glow mushrooms, decor shrooms and stalagmites) and a stem above its foot must not cross a wall.
+//     (glow mushrooms, decor shrooms and stalagmites) and a stem above its foot must not cross a wall; corner webs
+//     only in a real corner (both straight edges in rock, no other rock across them); nothing floats (decor feet,
+//     stalactites, spider threads, drips, web strands, puddles and the nest touch rock).
 // node tools/overlap-audit.mjs <outdir> [levels "1-20"] [limit px of depth, default 3]
-//   writes <outdir>/overlap-audit.txt and a close-up of each hit (exit 1 on any hit)
+//   writes <outdir>/overlap-audit.txt and a close-up of each hit (exit 1 on any hit). Which walk frame shows where
+//   varies from run to run, so run it a few times before calling a cave clean.
 import { open, sleep } from "./cdp.mjs";
 import { writeFileSync, mkdirSync } from "node:fs";
 
@@ -122,12 +125,46 @@ const LAYOUT = `(() => {
     const r = O.both(bb, O.spriteA(o), rock, (x, y) => y > low); if (r.n) out.push({ who: name, what: "crosses a wall", n: r.depth, at: r.at });
   }
   for (const [name, db, da, d] of decor) {
-    if (d.k === "d_cobweb" || d.k === "d_moss") continue; // webs hang in corners and moss lies on rock: both touch walls by design
+    if (d.k === "d_cobweb" || d.k === "d_moss") continue; // (webs: below; moss lies on rock)
     const r = O.both(db, da, rock, (x, y) => y > db[1] + (db[3] - db[1]) * 0.5); if (r.n) out.push({ who: name, what: "crosses a wall", n: r.depth, at: r.at });
   }
+  // corner webs sit only where a ceiling meets a wall: the Flow web's two straight edges (its fullest top row and
+  // right column, mirrored when flipped) hidden in rock all along, and no rock across its body more than 22 px from
+  // them (the outline's bumps may hide the web near its edges). Exposed edge = world px of edge line in the open.
+  {
+    const A = O.alphaOf("d_cobweb"), cnt = (f, n) => Array.from({ length: n }, (_, i) => f(i));
+    const rowN = cnt((v) => cnt((u) => A.d[(v * A.w + u) * 4 + 3] > 128 ? 1 : 0, A.w).reduce((p, q) => p + q, 0), Math.ceil(A.h * 0.1));
+    const colN = cnt((k) => cnt((v) => A.d[(v * A.w + A.w - 1 - k) * 4 + 3] > 128 ? 1 : 0, A.h).reduce((p, q) => p + q, 0), Math.ceil(A.w * 0.1));
+    const er = rowN.indexOf(Math.max(...rowN)), ec = A.w - 1 - colN.indexOf(Math.max(...colN));
+    for (const [name, db, , d] of decor) {
+      if (d.k !== "d_cobweb") continue;
+      const kx = d.w / A.w, ky = d.h / A.h;
+      let open = 0, across = 0, at = null, at2 = null;
+      for (let y = Math.floor(db[1]); y < db[3]; y++) for (let x = Math.floor(db[0]); x < db[2]; x++) {
+        let u = (x + 0.5 - d.x) / kx; if (d.flip) u = A.w - u;
+        const v = (y + 0.5 - d.y) / ky, ui = Math.floor(u), vi = Math.floor(v);
+        if (ui < 0 || vi < 0 || ui >= A.w || vi >= A.h || A.d[(vi * A.w + ui) * 4 + 3] <= 128) continue;
+        const e = Math.min(Math.abs(v - er) * ky, Math.abs(u - ec) * kx), inRock = rock(x, y) >= 128;
+        if (Math.abs(v - er) <= 4 || Math.abs(u - ec) <= 4) { if (!inRock) { open++; at = at || [x, y]; } }
+        else if (e > 22 && inRock) { across++; at2 = at2 || [x, y]; }
+      }
+      if (open) out.push({ who: name, what: "edge in the open (not on rock)", n: open, at });
+      if (across) out.push({ who: name, what: "rock across the web", n: across, at: at2 });
+    }
+  }
+  // nothing floats: every prop that hangs or stands touches rock (a rock pixel within a few px of its anchor)
+  const touch = (who, x, y0, y1, x1 = x) => { for (let y = Math.floor(y0); y <= y1; y++) for (let u = Math.floor(x); u <= x1; u++) if (rock(u, y) >= 128) return; out.push({ who, what: "not on rock", n: 99, at: [x, y0] }); };
+  for (const [name, , , d] of decor) if (d.foot) touch(name, d.foot[0], d.foot[1] - 2, d.foot[1] + 6); // (floor decor: its foot)
+  const bx = (o) => O.boundsOf(o);
+  s.stalS.forEach((o, i) => { const b = bx(o); touch("stalactite " + (i + 1), (b[0] + b[2]) / 2, b[1] - 2, b[1] + 4); });
+  w.spiders.forEach((sp, i) => touch("spider thread " + (i + 1), sp.x, sp.top - 8, sp.top - 2));
+  s.dripS.forEach((o, i) => { const b = bx(o); touch("drip " + (i + 1), (b[0] + b[2]) / 2, b[1] - 4, b[1] + 4); });
+  (s.webS || []).forEach((o, i) => { const b = bx(o); touch("web strand " + (i + 1), b[0], b[1], b[1] + 6, b[2]); }); // (its top, anywhere across)
+  (s.puddleS || []).forEach((o, i) => { const b = bx(o); touch("puddle " + (i + 1), (b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b[3] + 6); });
+  { const b = bx(s.nestBack); touch("nest", (b[0] + b[2]) / 2, b[3] - 8, b[3] + 4); }
   return out;
 })()`;
-// a 240x180 close-up around a world point, if it is on screen (the run goes on while it is taken)
+// a 240x180 close-up around a world point, if it is on screen (the run is paused on that frame)
 const snap = async (name, x, y) => {
   const [sx, sy] = await t.ev(`(()=>{const c=${P}.cameras.main,k=c.zoom/SB.D;return [(${x}-c.worldView.x)*k,(${y}-c.worldView.y)*k]})()`);
   if (sx < 0 || sy < 0 || sx > 1280 || sy > 720) return;
@@ -136,7 +173,7 @@ const snap = async (name, x, y) => {
   writeFileSync(`${outDir}/${name}.jpg`, Buffer.from(s.result.data, "base64"));
 };
 const lines = [], worst = {};
-let fails = 0;
+let fails = 0, frames = 0;
 try {
   await t.go(""); await t.clear(); await t.ev("SB.save.setSeen('intro'); SB.save.setSeen('tutorial')");
   for (let lv = a; lv <= b; lv++) {
@@ -145,25 +182,32 @@ try {
     const lay = await t.ev(LAYOUT);
     for (const h of lay) if (h.n > (h.what.includes("not on rock") ? 0 : LIMIT)) { fails++; lines.push(`L${lv} layout: ${h.who} x ${h.what}: ${h.n} px at ${h.at.map(Math.round)}`); }
     const seen = {};
-    const t0 = Date.now();
-    while (Date.now() - t0 < 90000 && !(await t.ev(`${P}.w.done`))) {
-      for (const h of await t.ev(PLAY)) {
-        const k = `${h.who} x ${h.what}`;
-        if (h.n > LIMIT && (!seen[k] || h.n > seen[k].n)) await snap(`L${lv}-${k.replace(/ /g, "_")}`, h.at[0], h.at[1]);
-        if (!seen[k] || h.n > seen[k].n) seen[k] = h;
+    // every frame is checked (sampling a running game missed overlaps that last a few frames); a batch stops early on a
+    // new worst hit, so its close-up shows that very frame
+    await t.ev("SB.game.loop.sleep(); window.__T = performance.now(); window.__N = 0; window.__MAX = {}; 0");
+    for (let g = 0, done = false; !done && g < 2000; g++) {
+      const b = await t.ev(`(() => { const s = ${P}, news = []; for (let k = 0; k < 30 && !s.w.done && !news.some((h) => h.n > ${LIMIT}); k++) {
+        window.__T += 16.67; SB.game.step(window.__T, 16.67); window.__N++;
+        for (const h of ${PLAY}) { const id = h.who + " x " + h.what; if (h.n > (window.__MAX[id] || 0)) { window.__MAX[id] = h.n; news.push(h); } }
+      } return { done: s.w.done, news }; })()`);
+      for (const h of b.news) {
+        const k = `${h.who} x ${h.what}`; seen[k] = h;
+        if (h.n > LIMIT) await snap(`L${lv}-${k.replace(/ /g, "_")}`, h.at[0], h.at[1]);
       }
-      await sleep(90);
+      done = b.done;
     }
+    const n = await t.ev("window.__N"); frames += n;
+    if (!(await t.ev(`${P}.w.done`))) { fails++; lines.push(`L${lv} play: the pilot did not finish`); }
     for (const [k, h] of Object.entries(seen)) {
       worst[k.replace(/ \d+$/, "")] = Math.max(worst[k.replace(/ \d+$/, "")] || 0, h.n);
       if (h.n > LIMIT) { fails++; lines.push(`L${lv} play: ${k}: ${h.n} px at ${h.at.map(Math.round)}`); }
     }
-    console.log(`L${lv}: layout ${lay.filter((h) => h.n > (h.what.includes("not on rock") ? 0 : LIMIT)).length} hits, play ${Object.values(seen).filter((h) => h.n > LIMIT).length} hits (done ${await t.ev(`${P}.w.done`)})`);
+    console.log(`L${lv}: layout ${lay.filter((h) => h.n > (h.what.includes("not on rock") ? 0 : LIMIT)).length} hits, play ${Object.values(seen).filter((h) => h.n > LIMIT).length} hits (${n} frames, done ${await t.ev(`${P}.w.done`)})`);
   }
   lines.push("", "largest overlap seen per pair (px, limit " + LIMIT + "):", ...Object.entries(worst).sort((p, q) => q[1] - p[1]).map(([k, v]) => `  ${k}: ${v}`));
   if (t.errors.length) { fails++; lines.push("page errors: " + t.errors.join(" | ")); }
 } finally { await t.close(); }
-lines.unshift(`overlap audit, levels ${a}-${b}: ${fails} hits`);
+lines.unshift(`overlap audit, levels ${a}-${b}: ${fails} hits (${frames} frames checked)`);
 writeFileSync(outFile, lines.join("\n") + "\n");
 console.log(lines.slice(0, 40).join("\n"));
 process.exit(fails ? 1 : 0);

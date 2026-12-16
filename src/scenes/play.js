@@ -93,10 +93,13 @@ const nestFront = (scene) => {
         const src = this.textures.get("puddle").getSourceImage(), k = 16 / src.height, wpx = (run.c1 - run.c0 + 1) * T + 8;
         this.puddleS[this.puddleS.length] = this.add.nineslice((run.c0 + run.c1 + 1) / 2 * T, (run.r1 + 1) * T - 9, "puddle", undefined, wpx / k, src.height, src.width * 0.28, src.width * 0.28, 0, 0).setScale(k).setOrigin(0.5, 0.5).setDepth(3);
       }
-      // web strands: the Flow strand repeated down the run (never stretched)
+      // web strands: the Flow strand repeated down the run (never stretched), from the ceiling or, on a ledge's wall,
+      // from the ledge's lip (its top hooked into the drawn rock, never in the open)
       for (const run of runs(L, SB.MARK.WEB, true)) {
-        const src = this.textures.get("web").getSourceImage(), k = SB.ART.web.w / src.width;
-        this.webS[this.webS.length] = this.add.tileSprite((run.c0 + 0.3) * T, run.r0 * T - 10, SB.ART.web.w, (run.r1 - run.r0 + 1) * T + 14, "web").setTileScale(k, k).setOrigin(0.5, 0).setDepth(3);
+        const src = this.textures.get("web").getSourceImage(), k = SB.ART.web.w / src.width, x = (run.c0 + 0.3) * T, bot = (run.r1 + 1) * T + 4;
+        let top = run.r0 * T - 10;
+        while (top < bot - T && !this.rockAt(x - 8, top)) top += 2;
+        this.webS[this.webS.length] = this.add.tileSprite(x, top - 2, SB.ART.web.w, bot - top + 2, "web").setTileScale(k, k).setOrigin(0.5, 0).setDepth(3);
       }
       // mushroom bridges: the cap over the gap, on a stem that grows from the gap's floor (the stem is cut from the
       // glow mushroom's own stem, its middle stretched; tucked under the cap, its foot a little into the floor)
@@ -582,7 +585,7 @@ const nestFront = (scene) => {
 
     // Sprites never sink into solid art. The sim collides on the tile grid, while the rock's drawn outline bulges up to
     // about 20 px past the tiles and a sprite is wider than its box, so each character's sprite is moved out of the art
-    // by the smallest offset that clears it (tried only along dirs, up to 30 px; it stays nearest its last one, so it
+    // by the smallest offset that clears it (tried only along dirs, up to 44 px; it stays nearest its last one, so it
     // does not jitter). Solid art: the rock with its ink outline, soft dirt, the mushroom bridges' caps, the nest (for
     // whoever is in front of it). Glow mushrooms and bridge stems are scenery: everyone passes in front of them.
     // world y of the drawn ground above a floor tile's top edge y at x (the rock's outline bulges up to ~24 px above it)
@@ -611,12 +614,12 @@ const nestFront = (scene) => {
       let best = [0, 0], ok = true;
       if (!clear(0, 0)) {
         let bs = Infinity, least = Infinity;
-        for (let r = 2; r <= 30 && r < bs; r += 2) for (const [ux, uy] of dirs) {
+        for (let r = 2; r <= 44 && r < bs; r += 2) for (const [ux, uy] of dirs) {
           const dx = ux * r, dy = uy * r, sc = r + 0.5 * Math.hypot(dx - prev[0], dy - prev[1]);
           if (sc < bs && clear(dx, dy)) { bs = sc; best = [dx, dy]; }
         }
         if (bs === Infinity) ok = false;
-        if (!ok) for (let r = 2; r <= 30; r += 2) for (const [ux, uy] of dirs) { const n = hits(ux * r, uy * r); if (n < least) { least = n; best = [ux * r, uy * r]; } }
+        if (!ok) for (let r = 2; r <= 44; r += 2) for (const [ux, uy] of dirs) { const n = hits(ux * r, uy * r); if (n < least) { least = n; best = [ux * r, uy * r]; } }
       }
       this.nudges[id] = best;
       o.setPosition(o.x + best[0], o.y + best[1]);
