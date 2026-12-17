@@ -104,7 +104,7 @@ The scripts in `tools/` play the game with real key, mouse and touch input in a 
 - `node tools/play-real.mjs default 1280x720 0 all`: one sitting from a fresh save to the ending
 - `node tools/tutorial-test.mjs keys|drag|tap`: the guided first cave
 - `node tools/button-audit.mjs [touch]`: every button and shortcut on every screen
-- `node tools/ui-audit.mjs <outdir>`: spacing, text size and touch targets at eight screen sizes
+- `node tools/ui-audit.mjs <outdir>`: spacing, text size and touch targets at nine screen sizes
 - `node tools/overlap-audit.mjs`: nobody sinks into the rock and nothing floats
 
 ## Build
