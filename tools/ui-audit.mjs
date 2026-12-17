@@ -54,6 +54,13 @@ const MEASURE = `(() => {
       if (Math.max(...m) - Math.min(...m) > 4) res.spacing.push(sc.scene.key + ':' + c.name + ' edge margins ' + m.map(r).join('/'));
       continue;
     }
+    // rows of controls that must start and end on the same two lines
+    if (c.kind === 'lines') {
+      const bs = c.rows.map((q) => SB.bbox(q)), dl = Math.max(...bs.map((b) => b.x)) - Math.min(...bs.map((b) => b.x)), dr = Math.max(...bs.map((b) => b.right)) - Math.min(...bs.map((b) => b.right));
+      if (dl > 1 || dr > 1) res.spacing.push(sc.scene.key + ':' + c.name + ' do not line up, left ' + r(dl) + ' right ' + r(dr));
+      continue;
+    }
+    if (c.kind === 'panel' && sc.head && Math.abs(sc.head.x - c.card.x) > 2) res.spacing.push(sc.scene.key + ': the heading is ' + r(sc.head.x - c.card.x) + ' px off the middle of its card');
     let box = c.box;
     if (c.kind === 'panel') { const cb = c.card.getBounds(); box = new Phaser.Geom.Rectangle(cb.x + c.pad, cb.y + c.pad, cb.width - 2 * c.pad, cb.height - 2 * c.pad); }
     const b = SB.bbox(c.items), l = b.x - box.x, rr = box.right - b.right, t = b.y - box.y, bo = box.bottom - b.bottom;

@@ -272,7 +272,7 @@
       const P = SB.prefs;
       this.head = txt(this, "Settings", 52, "#f6c445");
       const seg = (opts, cur, fn) => opts.map(([v, label]) => {
-        const b = SB.button(this, label, () => { fn(v); this.refresh(); }, { size: 26, minW: 96, cream: true });
+        const b = SB.button(this, label, () => { fn(v); this.refresh(); this.layout(); }, { size: 26, minW: 96, cream: true });
         b.v = v; b.cur = cur; return b;
       });
       this.rowsDef = [
@@ -284,11 +284,10 @@
       ];
       this.rowsDef.forEach((r) => { r.t = ink(this, r.label, 30); });
       this.help = ink(this, "", 24, false);
-      const extra = [];
-      if (this.scale.fullscreenAvailable) extra.push(SB.button(this, "Full screen", () => this.scale.toggleFullscreen(), { size: 26, cream: true, minW: 150 }));
-      extra.push(SB.button(this, "Reset stars", () => this.confirmReset(), { size: 26, cream: true, minW: 140 }));
-      this.extra = extra;
-      this.close = SB.button(this, "Done", () => this.done(), { size: 32, minW: 130 });
+      this.extra = [SB.button(this, "Reset stars", () => this.confirmReset(), { size: 26, cream: true })];
+      // (browsers allow full screen only once the finger or mouse button is up again)
+      if (this.sys.game.device.fullscreen.available) this.extra.unshift(SB.button(this, "Full screen", () => this.input.once("pointerup", () => this.scale.toggleFullscreen()), { size: 26, cream: true }));
+      this.close = SB.button(this, "Done", () => this.done(), { size: 26, primary: true });
       this.refresh();
     }
 
@@ -302,7 +301,6 @@
         const on = b.cur() === b.v;
         b.bg.setTint(b.base = on ? 0xffd35c : 0xffffff); b.label.setColor(on ? INK : "#5d566e");
       }
-      this.help.setText(SB.SCHEME_LABEL[SB.defaultScheme()]);
     }
 
     done() {
@@ -310,54 +308,65 @@
       this.scene.resume(this.from);
     }
 
-    // Rows of label + controls. Wide cards: labels in a column on the left, controls G.s to their right;
-    // narrow cards: label above its controls (G.xs). Controls wrap into lines G.xs apart; rows are G.s apart, the
-    // heading G.m above them. Short wide screens (phone landscape) get two columns G.l apart.
+    // Rows of label + controls on one grid: labels start at the card's left edge, and every control (slider or row of
+    // equal buttons) starts and ends on the same two lines; the buttons at the bottom span the whole card.
+    // Narrow cards put the label above its controls. Short wide screens (phone landscape) get two columns G.l apart.
     layout() {
       const W = SB.vw(), H = SB.vh(), G = SB.GAP;
-      const u = Math.max(0.9, Math.min(SB.uiScale(W, H), (H - 2 * G.s - 2 * SB.CARD_PAD) / 560));
-      const twoCol = H < 560 && W > 700;
-      const colW = twoCol ? Math.min(440 * u, (W - 2 * G.s - 2 * SB.CARD_PAD - G.l) / 2) : Math.min(W - 2 * G.s - 2 * SB.CARD_PAD, 600 * u);
-      const items = [this.head.setScale(u)];
-      const col = (rows, x0, y, wide) => {
-        const labelW = wide ? Math.max(...rows.filter((r) => r.t).map((r) => r.t.setScale(u).displayWidth)) : 0;
-        for (const r of rows) {
-          if (r.btns) {
-            r.btns.forEach((b) => b.setScale(u));
-            const tw = r.btns.reduce((a, b) => a + SB.box(b).width, 0) + G.s * (r.btns.length - 1);
-            if (tw <= colW) { SB.row(r.btns, x0 + colW / 2, y + SB.box(r.btns[0]).height / 2); y += SB.box(r.btns[0]).height + G.s; }
-            else y = SB.stack(r.btns, x0 + colW / 2, y, G.s);
-            items.push(...r.btns);
-            continue;
-          }
-          r.t.setScale(u).setOrigin(0.5, 0.5);
-          r.ctl.forEach((c) => c.setScale(u));
-          const ctlW = wide ? colW - labelW - G.s : colW, cx = wide ? x0 + labelW + G.s + ctlW / 2 : x0 + colW / 2;
-          const lines = [[]]; let lw = 0;
-          for (const c of r.ctl) { const w = SB.box(c).width; if (lw + w > ctlW && lines.at(-1).length) { lines.push([]); lw = 0; } lines.at(-1).push(c); lw += w + G.xs; }
-          const lh = Math.max(...r.ctl.map((c) => SB.box(c).height)), linesH = lines.length * lh + (lines.length - 1) * G.xs;
-          let ly;
-          if (wide) { const bh = Math.max(r.t.displayHeight, linesH); r.t.setOrigin(0, 0.5).setPosition(x0, y + bh / 2); ly = y + (bh - linesH) / 2; y += bh; }
-          else { r.t.setPosition(cx, y + r.t.displayHeight / 2); ly = y + r.t.displayHeight + G.xs; y = ly + linesH; }
-          lines.forEach((ln, i) => SB.row(ln, cx, ly + i * (lh + G.xs) + lh / 2, G.xs));
-          items.push(r.t, ...r.ctl);
-          if (r.help) { this.help.setScale(u).setWordWrapWidth(colW / u); this.help.setPosition(x0 + colW / 2, y + G.xs + this.help.displayHeight / 2); y += G.xs + this.help.displayHeight; items.push(this.help); }
-          y += G.s;
-        }
-        return y - G.s;
+      const big = SB.textK() > 1, u = Math.max(0.9, Math.min(SB.uiScale(W, H), (H - 2 * G.s - 2 * SB.CARD_PAD) / (big ? 630 : 560)));
+      const twoCol = H < 560 && W > 700, full = W - 2 * G.s - 2 * SB.CARD_PAD;
+      const colW = twoCol ? Math.min(420 * u, (full - G.l) / 2) : Math.min(full, (big ? 670 : 570) * u);
+      const stacked = !twoCol && colW < 480, gap = stacked || twoCol ? G.xs : G.s;
+      const R = this.rowsDef, foot = [...this.extra, this.close];
+      [this.head, this.help, ...R.flatMap((r) => [r.t, ...r.ctl]), ...foot].forEach((o) => o.setScale(u));
+      const rowH = Math.max(...R.flatMap((r) => r.ctl.map((c) => SB.box(c).height)));
+      const labelW = stacked ? 0 : Math.max(...R.map((r) => r.t.displayWidth)) + G.m;
+      // items of equal width filling the line from x to x + w
+      const fill = (items, x, y, w, g = gap) => {
+        const each = (w - g * (items.length - 1)) / items.length;
+        items.forEach((o, i) => o.setW(each / u).setPosition(x + each / 2 + i * (each + g), y + rowH / 2));
+        return y + rowH;
       };
-      const R = this.rowsDef, top = this.head.displayHeight + (twoCol ? G.s : G.m); // (a little tighter on a phone on its side, so all of it fits)
+      const row = (r, x, y) => {
+        r.t.setOrigin(0, 0.5).setPosition(x, y + (stacked ? r.t.displayHeight : rowH) / 2);
+        if (stacked) y += r.t.displayHeight + G.xs / 2;
+        y = fill(r.ctl, x + labelW, y, colW - labelW);
+        if (r.help) {
+          const w = twoCol ? colW : colW - labelW, hx = x + colW - w / 2; // centred under its buttons (one line if it can)
+          const say = SB.SCHEME_LABEL[SB.defaultScheme()];
+          this.help.setWordWrapWidth(0).setText(say);
+          if (this.help.displayWidth > w) this.help.setText(say.replace(/([:,]) (?!.*, )/, "$1\n")); // else two lines, split at its comma
+          this.help.setWordWrapWidth(w / u).setPosition(hx, y + G.xs + this.help.displayHeight / 2);
+          y += G.xs + this.help.displayHeight;
+        }
+        return y + G.s;
+      };
+      // the bottom buttons: all in one line, else Done on a line of its own
+      const footer = (x, y) => {
+        const oneLine = !twoCol && foot.every((b) => (b.label.width + 20) * u <= (colW - gap * (foot.length - 1)) / foot.length);
+        return oneLine ? fill(foot, x, y, colW) : fill([this.close], x, fill(this.extra, x, y, colW) + G.s, colW);
+      };
       this.head.setPosition(0, this.head.displayHeight / 2);
+      const top = this.head.displayHeight + (twoCol ? G.s : G.m);
       if (twoCol) {
-        col([R[0], R[1], R[3], R[4]], 0, top, true);
-        col([R[2], { btns: this.extra }, { btns: [this.close] }], colW + G.l, top, false);
+        const x2 = colW + G.l;
+        let y = top;
+        for (const r of [R[0], R[1], R[3], R[4]]) y = row(r, 0, y);
+        const end = row(R[2], x2, top), two = y - G.s - 2 * rowH - G.s; // the bottom buttons sit on the last two rows' lines
+        footer(x2, Math.max(end, two));
         this.head.setX(colW + G.l / 2);
       } else {
-        col([...R, { btns: [...this.extra, this.close] }], 0, top, colW > 520);
+        let y = top;
+        for (const r of R) y = row(r, 0, y);
+        footer(0, y - G.s + G.m);
         this.head.setX(colW / 2);
       }
-      this.wrapCard(items, twoCol ? G.s : G.m);
+      this.wrapCard([this.head, this.help, ...R.flatMap((r) => [r.t, ...r.ctl]), ...foot], twoCol ? G.s : G.m);
+      const cols = twoCol ? [[R[0], R[1], R[3], R[4]], [R[2]]] : [R];
+      this.lines = cols.map((c) => ({ name: "controls", kind: "lines", rows: c.map((r) => r.ctl) }));
     }
+
+    spacing() { return [...super.spacing(), ...(this.lines || [])]; }
   }
 
   // Pause: big buttons, far from the play controls. Leaving the level asks first.
@@ -427,7 +436,7 @@
     // the question, G.m, then Stay / Leave side by side (G.s apart), or one under the other on narrow screens
     layout() {
       const W = SB.vw(), H = SB.vh(), u = SB.uiScale(W, H), G = SB.GAP;
-      this.q.setScale(u).setWordWrapWidth((Math.min(W, 560) - 2 * G.s - 2 * SB.CARD_PAD) / u);
+      this.q.setScale(u).setWordWrapWidth((Math.min(W, 640) - 2 * G.s - 2 * SB.CARD_PAD) / u);
       [this.no, this.yes].forEach((b) => b.setScale(u));
       const y = SB.stack([this.q], 0, 0, G.m), bw = SB.box(this.no).width + SB.box(this.yes).width + G.s;
       if (bw <= W - 2 * G.s - 2 * SB.CARD_PAD) SB.row([this.no, this.yes], 0, y + SB.box(this.no).height / 2);

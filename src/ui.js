@@ -139,6 +139,8 @@
     const c = scene.add.container(0, 0, [bg, t]).setSize(w, h).setInteractive({ useHandCursor: true });
     c.bg = bg; c.label = t;
     c.on("pointerdown", (p, x, y, e) => { e?.stopPropagation(); SB.audio.init(); SB.audio.play("click"); fn(); });
+    // set its width (before scaling), to line a button up with its neighbours; the label shrinks only if it must
+    c.setW = (nw) => { bg.setSize(nw / bg.scaleX, bg.height); c.setSize(nw, h); c.input.hitArea.width = nw; t.setScale(Math.min(1, (nw - size * 0.7) / t.width)); return c; };
     c.base = 0xffffff; // its colour at rest (the chosen option in Settings is yellow)
     c.on("pointerover", () => c.base === 0xffffff && bg.setTint(0xfff3dc));
     c.on("pointerout", () => bg.setTint(c.base));
@@ -146,23 +148,26 @@
   };
 
   // a round icon button (gear, sound): Flow-made icon, tap area a little bigger than the icon
-  // a slider for a 0-1 value: a Flow-made round knob on a track; onChange(v) while dragging, tap anywhere on it
+  // a slider for a 0-1 value: a Flow-made round knob that stays inside its track, so the track's ends line up with the
+  // ink edges of the buttons around it (E: the clear edge of the button picture); onChange(v) while dragging, tap anywhere on it
   SB.slider = function (scene, width, value, onChange) {
-    const h = 56, track = scene.add.rectangle(0, 0, width, 12, 0x1d1622, 0.85).setStrokeStyle(2, 0x1d1622);
-    const fill = scene.add.rectangle(-width / 2, 0, width * value, 12, 0xf6c445).setOrigin(0, 0.5);
+    const h = 50, K = 20, E = 4, track = scene.add.rectangle(0, 0, width - 2 * E, 12, 0x1d1622, 0.85).setStrokeStyle(2, 0x1d1622);
+    const fill = scene.add.rectangle(0, 0, 10, 10, 0xf6c445).setOrigin(0, 0.5);
     const knob = scene.add.image(0, 0, "btn_round");
-    knob.setScale(40 / knob.height);
-    const c = scene.add.container(0, 0, [track, fill, knob]).setSize(width + 40, h).setInteractive({ useHandCursor: true, draggable: true });
+    knob.setScale(2 * K / knob.height);
+    const c = scene.add.container(0, 0, [track, fill, knob]).setSize(width, h).setInteractive({ useHandCursor: true, draggable: true });
+    const x0 = () => E + K - width / 2, run = () => width - 2 * (E + K); // the knob's leftmost place and how far it goes
     const set = (v, fire = true) => {
       v = Math.max(0, Math.min(1, Math.round(v * 20) / 20));
-      c.value = v; fill.width = width * v; knob.x = -width / 2 + width * v;
+      c.value = v; knob.x = x0() + run() * v; fill.setPosition(E + 1 - width / 2, 0).setSize(knob.x - fill.x, 10);
       if (fire) onChange(v);
     };
-    const at = (p) => { const m = c.getWorldTransformMatrix(), lx = (SB.px(p).x - m.tx) / m.scaleX; set((lx + width / 2) / width); };
+    const at = (p) => { const m = c.getWorldTransformMatrix(), lx = (SB.px(p).x - m.tx) / m.scaleX; set((lx - x0()) / run()); };
     c.on("pointerdown", (p, x, y, e) => { e?.stopPropagation(); at(p); });
     c.on("drag", (p) => at(p));
     set(value, false);
     c.setValue = (v) => set(v, false);
+    c.setW = (nw) => { width = nw; track.setSize(nw - 2 * E, 12); c.setSize(nw, h); c.input.hitArea.width = nw; set(c.value, false); return c; };
     return c;
   };
 
