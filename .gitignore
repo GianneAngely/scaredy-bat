@@ -12,3 +12,6 @@ native/android/app/build/
 native/scaredybat.jks
 native/keystore.properties
 native/smoke/
+# raw art and test output
+/art/
+/report/

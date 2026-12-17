@@ -113,11 +113,10 @@ The scripts in `tools/` play the game with real key, mouse and touch input in a 
 - **src/scenes/**: the title, the list of caves, the story, the cards and the cave itself
 - **src/render/**: how a cave is drawn, and the sprites
 - **src/tutorial.js, input.js, audio.js, ui.js, prefs.js**: the guided first cave, the three controls, sound, shared buttons and cards, settings
-- **assets/, lib/**: art, music, font and Phaser
-- **art/, concept/**: cut-out art, prompts and early ideas
+- **assets/, lib/**: art, music, font and Phaser. The raw downloads the art scripts cut from are not in the repo
 - **native/**: the app wrappers (Capacitor for Android, Electron for computers)
 - **test/, tools/**: unit tests, play tests, the level writer and art scripts
-- **docs/**: page texts and the pictures in this README
+- **docs/**: the cover and the pictures in this README
 - **GDD.md**: the design document
 
 ## Credits

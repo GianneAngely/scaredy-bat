@@ -1,5 +1,4 @@
-# Scaredy Bat — Game Design Document (v0.4, 2026-11-30)
-
+# Scaredy Bat: Game Design Document
 
 ## 1. Overview
 | | |
@@ -114,7 +113,7 @@ bells, a mirrored hall, a spider tunnel, a zigzag climb, an updraft chimney, cro
 
 ## 9. Tech notes
 - Lighting: render the scene to a texture, then draw a darkness overlay with erase circles for ping, mushroom and firefly lights (Phaser RenderTexture).
-- Levels: authored in Tiled (JSON) or a simple custom JSON.
+- Levels: written in `tools/levelgen.py`, which checks them and writes `src/levels/`.
 - Save: progress and stars in localStorage.
 - Target 60 fps on mid-range phones.
 
@@ -122,8 +121,4 @@ bells, a mirrored hall, a spider tunnel, a zigzag climb, an updraft chimney, cro
 1. Prototype: flight + ping + darkness, 1 test level.
 2. Vertical slice: area 1 (5 levels), final art style, sound.
 3. Content: areas 2–4.
-4. Polish, itch page.
-
-## 11. Open questions
-- Bat name (working name Pip) and the game's final title.
-- Number of pings per level (tune in prototype).
+4. Polish and itch page.
