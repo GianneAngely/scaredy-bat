@@ -55,7 +55,8 @@
     // on-screen buttons for the keys scheme on phones, G.s (16 px) from the edges and from each other:
     // left / right bottom-left; down bottom-right with up above it and the ping bell to the left of down
     layout(W, H) {
-      const r = Math.max(34, Math.min(56, Math.min(W, H) * 0.09)), g = 16, y = H - g - r, xr = W - g - r;
+      const r = Math.max(34, Math.min(56, Math.min(W, H) * 0.09)), g = 16, y = H - g - r;
+      const xr = W - (window.top === window ? g : 48) - r; // (inside a page like itch.io that corner holds the page's own full screen icon)
       this.btnR = r;
       this.btnPos = { left: [g + r, y], right: [g + 3 * r + g, y], down: [xr, y], up: [xr, y - 2 * r - g], ping: [xr - 2 * r - g, y] };
       this.padBottom = 4 * r + 3 * g; // the camera keeps this strip under the cave free for the thumbs

@@ -24,7 +24,9 @@
   // only turns the phone, also with its auto-rotate switched off. Touches are turned with it.
   const upright = matchMedia("(pointer: coarse) and (orientation: portrait) and (max-width: 599px)");
   const size = () => {
-    const w = Math.round(innerWidth * SB.D), h = Math.round(innerHeight * SB.D);
+    // (inside a page like itch.io the bottom corner of an upright phone holds the page's own icon: the game ends above it)
+    const strip = upright.matches && window.top !== window ? 44 : 0;
+    const w = Math.round(innerWidth * SB.D), h = Math.round((innerHeight - strip) * SB.D);
     return upright.matches ? { width: h, height: w } : { width: w, height: h };
   };
   const turnTouches = () => {
