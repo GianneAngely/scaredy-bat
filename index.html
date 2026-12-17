@@ -41,7 +41,7 @@
 <script type="game" src="src/main.js"></script>
 <script>
 // Runs the files above in order. Online they are all fetched at once with a percentage, and a file that fails or stands
-// still for 20 s is asked for again, so a dropped connection never leaves the game on "loading…" for good.
+// still for 10 s is asked for again, so a dropped connection never leaves the game on "loading…" for good.
 // Opened from a folder (file:) there is no network and fetch is not allowed: the browser reads them one by one.
 (async () => {
   const list = [...document.querySelectorAll('script[type="game"]')].map((s) => s.getAttribute("src"));
@@ -49,14 +49,14 @@
   const got = list.map(() => 0), size = list.map(() => 0);
   let waiting = 0, shown = 0;
   const say = () => {
-    const all = size.reduce((a, b) => a + b, 0);
-    if (size.every(Boolean)) shown = Math.max(shown, Math.floor(100 * got.reduce((a, b, i) => a + Math.min(b, size[i]), 0) / all));
+    const big = size.map((n) => n || 7e5); // (a file that has not answered yet counts as a middle-sized one)
+    shown = Math.max(shown, Math.floor(100 * got.reduce((a, b, i) => a + Math.min(b, big[i]), 0) / big.reduce((a, b) => a + b, 0)));
     box.textContent = "loading…" + (shown ? " " + shown + "%" : "") + (waiting ? "\nthe internet dropped, trying again" : "");
   };
   const grab = async (src, i) => {
     for (let n = 0; ; n++) {
       const stop = new AbortController();
-      let still = setTimeout(() => stop.abort(), 20000);
+      let still = setTimeout(() => stop.abort(), 10000);
       try {
         const r = await fetch(src, { signal: stop.signal, cache: n ? "reload" : "default" });
         if (!r.ok) throw new Error(r.status);
@@ -67,7 +67,7 @@
           const { done, value } = await from.read();
           clearTimeout(still);
           if (done) break;
-          still = setTimeout(() => stop.abort(), 20000);
+          still = setTimeout(() => stop.abort(), 10000);
           code += text.decode(value, { stream: true }); got[i] += value.length; say();
         }
         if (n) { waiting--; say(); }
