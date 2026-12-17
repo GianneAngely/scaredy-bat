@@ -525,10 +525,11 @@
       // bottom bar: Skip G.s from the right and bottom edges, the page dots centred on the same line, the hint
       // G.s from the left (on tall phones the hint sits G.s under the panel instead). The panel is as big as fits
       // with G.s around it and centred in the space above the bar.
-      const G = SB.GAP;
+      // (inside a page like itch.io the right corner holds the page's own full screen icon: both ends move in a little)
+      const G = SB.GAP, side = window.top === window ? G.s : Math.max(G.s, 48);
       this.skip.setScale(u);
       const kb = SB.box(this.skip), bar = kb.height + 2 * G.s, y = H - G.s - kb.height / 2;
-      this.skip.setPosition(W - G.s - kb.width / 2, y);
+      this.skip.setPosition(W - side - kb.width / 2, y);
       const tall = H > W * 1.3, textOnly = !this.keys[this.k];
       this.hint.setScale(u).setVisible(tall || W > 520);
       const hintH = tall ? this.hint.displayHeight + G.s : 0;
@@ -541,7 +542,7 @@
       const col = textOnly ? [this.cap] : this.cap.visible ? [this.img, this.cap] : [this.img];
       if (tall) col.push(this.hint);
       SB.stack(col, W / 2, 0, G.s); SB.centerOn(col, W / 2, (H - bar) / 2);
-      if (!tall) this.hint.setPosition(G.s + this.hint.displayWidth / 2, y);
+      if (!tall) this.hint.setPosition(side + this.hint.displayWidth / 2, y);
       this.area = new Phaser.Geom.Rectangle(0, 0, W, H - bar);
       const n = this.keys.length, g = this.dots.clear();
       // page dots: plain circles (stars mean score in this game)
