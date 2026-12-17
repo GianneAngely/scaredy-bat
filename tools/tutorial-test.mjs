@@ -9,7 +9,7 @@ const t = await open(touch ? { width: 390, height: 844, touch: true, dpr: 2 } : 
 let fails = 0;
 const check = (name, ok, info = "") => { if (!ok) fails++; console.log(ok ? "PASS" : "FAIL", `[${scheme}]`, name, ok ? "" : JSON.stringify(info)); };
 const P = "SB.game.scene.getScene('Play')";
-const step = () => t.ev(`${P}.tut?${P}.tut.k:-1`);
+const step = () => t.ev(`${P}.tut?${P}.tut.step.id:''`);
 const text = () => t.ev(`${P}.tut?${P}.tut.text.text:''`);
 if (shots) mkdirSync(shots, { recursive: true });
 const shot = async (name) => shots && t.shot(`${shots}/tutorial-${scheme}-${name}.jpg`);
@@ -19,39 +19,45 @@ try {
   await t.go("level=0"); await sleep(800);
   if (touch) await t.click(195, 420); else await t.key("Enter");
   await sleep(900);
-  check("the tutorial starts on cave 1", await step() === 0, await step());
+  check("the tutorial starts on cave 1", await step() === "fly", await step());
   await shot("1-fly");
   await sleep(2500);
-  check("step 1 (fly) waits while the player does nothing", await step() === 0);
+  check("the fly step waits while the player does nothing", await step() === "fly");
   // fly
-  if (scheme === "keys") { await t.keyDown("ArrowRight"); await sleep(900); await t.keyUp("ArrowRight"); }
-  else if (scheme === "drag") { const [x, y] = await batScreen(); await t.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }] }); for (let i = 1; i < 12; i++) { await t.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + 12 * i, y, id: 1 }] }); await sleep(70); } await t.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
-  else { const [x, y] = await batScreen(); await t.click(x + 150, y, 40); await sleep(1200); }
+  const fly = async (ms) => {
+    if (scheme === "keys") { await t.keyDown("ArrowRight"); await sleep(ms); await t.keyUp("ArrowRight"); }
+    else if (scheme === "drag") { const [x, y] = await batScreen(); await t.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + 60, y, id: 1 }] }); for (let i = 1; i < ms / 70; i++) { await t.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: Math.min(380, x + 60 + 10 * i), y, id: 1 }] }); await sleep(70); } await t.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
+    else { const [x, y] = await batScreen(); await t.click(x + 150, y, 40); await sleep(ms); }
+  };
+  await fly(900);
   await sleep(500);
-  check("flying moves on to step 2 (ping)", await step() === 1, { k: await step(), text: await text() });
+  check("flying moves on to the ping step", await step() === "ping", { step: await step(), text: await text() });
   await shot("2-ping");
+  await t.press(`${P}.pauseBtn`);
+  await t.press("SB.game.scene.getScene('Pause').btns.find((b)=>b.list.some((o)=>o.text==='Restart'))");
+  await sleep(1200);
+  check("a restart of cave 1 keeps the tutorial", await step() === "fly", await step());
+  await fly(900); await sleep(500);
   await sleep(2000);
-  check("step 2 waits until a ping", await step() === 1);
+  check("the ping step waits until a ping", await step() === "ping", await step());
   if (scheme === "keys") await t.key(" ");
   else if (scheme === "drag") { const [x, y] = await batScreen(); await t.click(x + 40, y + 120, 40); }
   else { const [x, y] = await batScreen(); await t.click(x, y + 120, 420); }
   await sleep(600);
-  check("a ping moves on (to finding Moley, or past it if the ping found him)", await step() >= 2, { k: await step(), text: await text() });
+  check("a ping moves on", !["fly", "ping", ""].includes(await step()), { step: await step(), text: await text() });
   await shot("3-after-ping");
-  // the in-page pilot plays the middle steps (find, follow, gem); each prompt must still show in turn
-  const seen = new Set([await step()]);
+  // the in-page pilot plays the rest; each prompt must still show in turn, always in the HUD row and never over Pip
+  const seen = new Set(), over = new Set();
   await t.ev(`${P}.pilot = SB.autoPilot(${P}.w)`);
-  for (let i = 0; i < 300 && (await step()) < 5 && (await step()) >= 0; i++) { await sleep(100); seen.add(await step()); if ((await step()) === 4 && !seen.has("shot4")) { seen.add("shot4"); await shot("5-gem"); } }
-  check("find, follow and gem steps each pass while playing", await step() === 5, { k: await step(), seen: [...seen] });
-  await t.ev(`${P}.pilot = null`);
-  await shot("6-pause");
-  await sleep(1500);
-  check("the pause step waits", await step() === 5);
-  await t.press(`${P}.pauseBtn`);
-  check("pausing alone does not finish the step", await step() === 5);
-  await t.press("SB.game.scene.getScene('Pause').btns[0]");
-  await sleep(300);
-  check("Resume moves on to the last step (home)", await step() === 6, await step());
+  for (let i = 0; i < 400 && (await step()) !== "home" && (await step()) !== ""; i++) {
+    const id = await step();
+    if (!seen.has(id)) { seen.add(id); await sleep(350); await shot(`4-${id}`); }
+    if (await t.ev(`(()=>{const s=${P};if(!s.tut)return false;const b=SB.box(s.tut.card),c=s.cameras.main,k=c.zoom/SB.D,p=s.w.bat;return (p.y-18-c.worldView.y)*k<b.bottom})()`)) over.add(id);
+    await sleep(100);
+  }
+  // (the gem step is skipped when he grabs one while the pink one shows)
+  check("the pink, gem or find, and join steps show while playing", seen.has("join") && (seen.has("gem") || seen.has("find")) && await step() === "home", { step: await step(), seen: [...seen] });
+  check("the strip never covers Pip", !over.size, [...over]);
   await shot("7-home");
   await t.ev(`${P}.pilot = SB.autoPilot(${P}.w)`);
   for (let i = 0; i < 400 && !(await t.ev(`${P}.w.done`)); i++) await sleep(100);

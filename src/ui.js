@@ -58,6 +58,18 @@
     const x0 = Math.min(...bs.map((b) => b.x)), y0 = Math.min(...bs.map((b) => b.y)), x1 = Math.max(...bs.map((b) => b.right)), y1 = Math.max(...bs.map((b) => b.bottom));
     return new Phaser.Geom.Rectangle(x0, y0, x1 - x0, y1 - y0);
   };
+  // a soft echo ring (radius rad(angle), width w) as one seamless band: a see-through line stroke doubles up where its
+  // segments meet and shows little ticks all around the ring
+  SB.ring = (g, cx, cy, rad, w, color, alpha) => {
+    g.fillStyle(color, alpha);
+    let p = null;
+    for (let j = 0; j <= 96; j++) {
+      const th = (j % 96) / 96 * Math.PI * 2, c = Math.cos(th), s = Math.sin(th), r = rad(th);
+      const q = [cx + c * (r - w / 2), cy + s * (r - w / 2), cx + c * (r + w / 2), cy + s * (r + w / 2)];
+      if (p) g.fillTriangle(p[0], p[1], p[2], p[3], q[0], q[1]).fillTriangle(p[2], p[3], q[2], q[3], q[0], q[1]);
+      p = q;
+    }
+  };
   // move a group so its bounding box is centred on (cx, cy)
   SB.centerOn = (items, cx, cy) => {
     const b = SB.bbox(items), dx = cx - b.centerX, dy = cy - b.centerY;

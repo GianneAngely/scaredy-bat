@@ -79,12 +79,13 @@ def level(area, name, pings, friends, tip=None, **kw):
 
 # ---------------- Area 1: Home Burrow. Introduce: ping finds a friend. Develop: dirt, bridges. Twist: the way on
 # is hidden behind a secret wall. Test: the nest sits in the middle, friends on both sides.
-level(0, "First Ping", 3, {1: "moley"}, W=34, H=13, base_floor=10, base_ceil=2,
+# (rows 0 to 2 are solid here too: the tutorial's strip lies over them, never over Pip)
+level(0, "First Ping", 3, {1: "moley"}, W=34, H=15, base_floor=12, base_ceil=4,
       tip="It's dark! Ping to find Moley.",
-      floor=[(13, 16, 9), (28, 31, 9)],
-      ceil=[(11, 18, 4)],
-      rock=[(24, 3, 31, 5)], air=[(19, 1, 22, 2), (26, 3, 29, 4)], secret=[(26, 5, 28, 5)],
-      put=[(5, 7, "P"), (4, 9, "N"), (29, 8, "1"), (9, 3, "v"), (20, 1, "g"), (27, 3, "g"), (14, 8, "g")])
+      floor=[(13, 16, 11), (28, 31, 11)],
+      ceil=[(11, 18, 6)],
+      rock=[(24, 5, 31, 7)], air=[(19, 3, 22, 4), (26, 5, 29, 6)], secret=[(26, 7, 28, 7)],
+      put=[(5, 9, "P"), (4, 11, "N"), (29, 10, "1"), (16, 7, "v"), (20, 3, "g"), (27, 5, "g"), (14, 10, "g")])
 
 level(0, "Low Ceiling", 3, {1: "moley"}, W=46, H=16, base_floor=13, base_ceil=2,
       tip="Moley can dig through soft dirt. Bring her to it.",
@@ -131,7 +132,8 @@ level(1, "Drip Drop", 3, {1: "shelly"}, W=46, H=16, base_floor=13, base_ceil=2,
 level(1, "High Road, Low Road", 3, {1: "ribbit", 2: "shelly"}, W=54, H=20, base_floor=17, base_ceil=2,
       tip="Two ways through. The high road is dry, the low road is wet.",
       floor=[(20, 34, 18)], wet=[(21, 17, 33, 17)],
-      rock=[(14, 10, 40, 11)], air=[(24, 12, 30, 12), (45, 3, 49, 4), (52, 3, 52, 5)],
+      # (the bump at the right end keeps Ribbit on the dry high road: off it he could never get back over the wet floor)
+      rock=[(14, 10, 40, 11), (39, 8, 40, 9)], air=[(24, 12, 30, 12), (45, 3, 49, 4), (52, 3, 52, 5)],
       ceil=[(44, 50, 5)], secret=[(46, 5, 48, 5)],
       put=[(5, 13, "P"), (4, 16, "N"), (27, 9, "1"), (48, 16, "2"), (10, 16, "M"), (44, 16, "M"),
            (18, 3, "d"), (27, 3, "d"), (36, 3, "d"), (24, 13, "d"), (30, 13, "d"), (9, 3, "v"),

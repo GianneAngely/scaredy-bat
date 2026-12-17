@@ -12,12 +12,12 @@ from PIL import Image, ImageFilter
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW = ROOT / "art/flow/raw/panels"
 RAW2K = ROOT / "art/flow/raw/panels2k"  # the same Flow panels downloaded at 2K (Flow's download menu); used when present
+FIXED = ROOT / "art/flow/raw/ux1217"  # 17 Dec Flow edits of three panels: one Dusty, one Shelly, no floating mushroom
 def raw(name):
-    p = RAW2K / name
-    return p if p.exists() else RAW / name
+    return next(p for p in (FIXED / name, RAW2K / name, RAW / name) if p.exists())
 PANELS = {
-    "st_intro_1": "Bat_and_friends_sleeping_together_3cb830dd.jpg",
-    "st_intro_2": "Bat_clings_during_storm_81a5a592.jpg",
+    "st_intro_1": "Edit_picture_mushroom_location_7c410431.jpg",
+    "st_intro_2": "Edit_cave_rock_picture_22c1d6f5.jpg",
     "st_intro_3": "Bat_sitting_alone_in_cave_01992407.jpg",
     "st_intro_4": "Bat_calling_into_cave_tunnel_5d55a403.jpg",
     "st_a1_1": "Bat_leads_friends_to_nest_5e633c2b.jpg",
@@ -29,7 +29,7 @@ PANELS = {
     "st_a3_1": "Glowing_moth_lighting_cave_path_a90b1d78.jpg",
     "st_a3_2": "Bat_looking_up_cave_chimney_57521f51.jpg",
     "st_a3_3": "Bat_riding_upward_wind_51cab584.jpg",
-    "st_end_1": "Bat_leading_friends_to_nest_d2895b64.jpg",
+    "st_end_1": "Edit_cave_picture_objects_e5cdb509.jpg",
     "st_end_2": "Characters_dancing_at_cosy_party_5e5f7e0a.jpg",
     "st_end_3": "Bat_calling_with_friends_in_86cf4dd2.jpg",
     "st_end_4": "Bat_sleeping_peacefully_with_fri____81183282.jpg",
@@ -55,15 +55,15 @@ rgb = np.asarray(src, dtype=float)
 sat = rgb.max(-1) - rgb.min(-1)
 outside &= ((a <= 70) & (sat < 45)) | ((a > 215) & (sat < 25))
 mask = Image.fromarray((outside * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.6))
-inner = round(72 * W / 1024)  # every panel's content fills the square under the frame
+edge = 40  # every panel's content reaches under the ink line (which ends 42 to 49 px in), so no white shows inside it
 
 for key, name in PANELS.items():
     im = Image.open(raw(name)).convert("RGB")
     w, h = im.size
     c = int(min(w, h) * 0.07)
-    im = im.crop((c, c, w - c, h - c)).resize((W - 2 * inner // 3, H - 2 * inner // 3), Image.LANCZOS)
+    im = im.crop((c, c, w - c, h - c)).resize((W - 2 * edge, H - 2 * edge), Image.LANCZOS)
     canvas = Image.new("RGB", (W, H), (255, 255, 255))
-    canvas.paste(im, (inner // 3, inner // 3))
+    canvas.paste(im, (edge, edge))
     canvas.paste(src, (0, 0), mask)
     canvas.save(ROOT / "assets/art" / f"{key}.jpg", quality=92)
     print(key)

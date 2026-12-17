@@ -37,6 +37,26 @@ test("Moley digs through soft dirt; Ribbit waits at it", () => {
   assert.strictEqual(r.f.wait, "wall");
 });
 
+
+// how a player does it: Pip stops right in front of the dirt, with Moley one gap behind him
+test("Moley digs while Pip waits in front of the dirt (he does not have to fly past it)", () => {
+  const w = new SB.World({ name: "t", pings: 3, friends: { 1: "moley" }, map: DIRT }), f = w.friends[0];
+  f.found = true; f.state = "line"; f.joined = 0;
+  w.trail = [{ x: 11.5 * T, y: 4.5 * T }, { x: 9.5 * T, y: 4.5 * T }];
+  Object.assign(w.bat, { x: 9.5 * T, y: 4.5 * T });
+  for (let i = 0; i < 3 / DT; i++) w.step(DT, {});
+  assert.ok(w.solid.every((v) => v !== 2), "dirt dug");
+});
+
+test("Pip near the nest calls the line in: the last friend does not stop a step short of home", () => {
+  const w = new SB.World({ name: "t", pings: 3, friends: { 1: "moley" }, map: GAP.map((r) => r.replace("~~", "##")) }), f = w.friends[0], n = w.L.nest;
+  f.found = true; f.state = "line"; f.joined = 0; f.x = n.x + 170;
+  Object.assign(w.bat, { x: n.x + 100, y: n.y - 170 });
+  w.trail = [{ x: n.x + 170, y: n.y - 170 }, { x: w.bat.x, y: w.bat.y }];
+  for (let i = 0; i < 3 / DT; i++) w.step(DT, {});
+  assert.strictEqual(f.state, "home");
+});
+
 const GAP = [
   "##############",
   "#..P.........#",
@@ -120,4 +140,35 @@ test("Dusty in the line makes Pip's light bigger", () => {
 test("every ability is used by at least one level", () => {
   const maps = SB.LEVELS.map((l) => l.map.join(""));
   for (const ch of ["x", "w", "|", "~", "="]) assert.ok(maps.some((m) => m.includes(ch)), ch);
+});
+
+// Softlocks found on 17 Dec: each friend must always have a way home, whatever order the player goes in
+test("High Road, Low Road: Ribbit stays on the dry high road when Pip leads him right, and still gets home", () => {
+  const w = new SB.World(SB.LEVELS[6]), f = w.friends.find((x) => x.kind === "ribbit");
+  f.found = true; f.state = "line"; f.joined = 0;
+  const go = (c, r, secs) => { for (let i = 0; i < secs / DT; i++) { Object.assign(w.bat, { x: (c + 0.5) * T, y: (r + 0.5) * T, vx: 0, vy: 0, invuln: 1 }); w.trail = [{ x: w.bat.x, y: w.bat.y }]; w.step(DT, {}); } };
+  go(48, 14, 8);
+  assert.ok(f.y < 10 * T, `ribbit fell to row ${(f.y / T).toFixed(1)}`);
+  go(4, 14, 12);
+  assert.strictEqual(f.state, "home");
+});
+
+const WEBPIT = [
+  "##############",
+  "#..P.........#",
+  "#............#",
+  "#............#",
+  "#.N.|......1.#",
+  "####|...######",
+  "####|...######",
+  "##############",
+];
+test("only Tiny goes into a web pit and climbs out; the others stop at its edge", () => {
+  const t = walkTo("tiny", WEBPIT, 2);
+  assert.strictEqual(t.f.state, "home", `tiny at ${t.col},${(t.f.y / T).toFixed(1)}`);
+  for (const kind of ["shelly", "moley", "ribbit"]) {
+    const m = walkTo(kind, WEBPIT, 2);
+    assert.ok(m.col >= 7 && m.f.y < 5 * T, `${kind} at ${m.col}`);
+    assert.strictEqual(m.f.wait, "gap");
+  }
 });

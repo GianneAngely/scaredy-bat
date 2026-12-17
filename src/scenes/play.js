@@ -71,7 +71,9 @@ const nestFront = (scene) => {
       const def = SB.LEVELS[this.levelIdx];
       const w = this.w = new SB.World(def), L = w.L, T = SB.C.T;
       SB.play = this;
-      Object.assign(this, { acc: 0, freezeT: 0, flapT: 0, happyT: 0, scaredT: 0, pingT: 0, hudObjs: [], overlay: null, dark: null, sq: { x: 1, y: 1 } });
+      Object.assign(this, { acc: 0, freezeT: 0, flapT: 0, happyT: 0, scaredT: 0, pingT: 0, hudObjs: [], overlay: null, dark: null, sq: { x: 1, y: 1 },
+        // the scene object outlives a restart (the next cave), what it drew does not: forget the last cave's objects
+        hudSparks: null, hint: null, missionT: null, tut: null, eekT: -9, sniffed: false, nestHinted: false });
       const cave = this.cave = SB.drawCave(this, "cave", L, this.levelIdx + 1, def.area), k = 1 / cave.res;
       for (const c of cave.chunks) this.add.image(c.x, c.y, c.key).setOrigin(0).setScale(k).setDepth(0);
       // secret walls look like rock until a ping finds them
@@ -164,8 +166,9 @@ const nestFront = (scene) => {
       this.scale.on("resize", this.layout, this);
       const hidden = () => this.started && !this.overlay && !this.w.done && !this.pilot && this.pauseGame();
       this.game.events.on("hidden", hidden);
-      this.events.once("shutdown", () => { this.scale.off("resize", this.layout, this); this.game.events.off("hidden", hidden); });
-      this.events.on("resume", () => { this.input2.scheme = SB.defaultScheme(); this.acc = 0; this.rebuildHudText(); this.layout(); });
+      const resumed = () => { this.input2.scheme = SB.defaultScheme(); this.acc = 0; this.rebuildHudText(); this.layout(); };
+      this.events.on("resume", resumed);
+      this.events.once("shutdown", () => { this.scale.off("resize", this.layout, this); this.game.events.off("hidden", hidden); this.events.off("resume", resumed); });
       this.input.keyboard.on("keydown-C", () => this.cycleScheme());
       this.input.keyboard.on("keydown-R", () => !this.overlay && this.restart());
       this.input.keyboard.on("keydown-ESC", () => this.pauseGame());
@@ -173,7 +176,7 @@ const nestFront = (scene) => {
       this.layout();
       SB.audio.music();
       if (!this.started) this.showStart();
-      if (this.started) this.cameras.main.fadeIn(SB.calm() ? 0 : 350, 28, 31, 58);
+      if (this.started) { this.cameras.main.fadeIn(SB.calm() ? 0 : 350, 28, 31, 58); if (this.wantsTutorial()) this.startTutorial(); } // (a restart keeps it)
     }
 
     // HUD objects render only on the zoom-1 ui camera; everything else only on the main camera
@@ -273,13 +276,21 @@ const nestFront = (scene) => {
       this.gemIcon.setScale((36 * u) / this.gemIcon.height);
       this.gemIcon.setPosition(this.bellTxt.x + this.bellTxt.displayWidth + G.s + this.gemIcon.displayWidth / 2, y);
       this.gemTxt.setScale(u).setPosition(this.gemIcon.x + this.gemIcon.displayWidth / 2 + G.xs / 2, y);
-      const n = this.friendIcons.length, fs = Math.min(40 * u, (W * 0.4 - G.xs * (n - 1)) / Math.max(1, n));
+      const leftEnd = this.gemTxt.x + this.gemTxt.displayWidth + G.s, below = y + pb.height / 2 + G.xs;
+      // the friends on the right of the row; a crowd that would get tiny there (a phone upright) goes on a row of its own below
+      const n = this.friendIcons.length, wide = this.friendIcons.reduce((k, ic) => k + ic.width / ic.height, 0), gaps = G.xs * (n - 1);
+      let fs = Math.min(40 * u, (W - G.s - leftEnd - gaps) / wide), fy = y;
+      const own = fs < 28 * u;
+      if (own) { fs = Math.min(40 * u, (W - 2 * G.s - gaps) / wide); fy = below + fs / 2; }
       let fx = W - G.s;
-      for (let i = n - 1; i >= 0; i--) { const ic = this.friendIcons[i].setScale(fs / this.friendIcons[i].height); ic.setPosition(fx - ic.displayWidth / 2, y); fx -= ic.displayWidth + G.xs; }
-      const leftEnd = this.gemTxt.x + this.gemTxt.displayWidth + G.s, rightStart = fx + G.xs - G.s;
+      for (let i = n - 1; i >= 0; i--) { const ic = this.friendIcons[i].setScale(fs / this.friendIcons[i].height); ic.setPosition(fx - ic.displayWidth / 2, fy); fx -= ic.displayWidth + G.xs; }
+      const rightStart = own ? W - G.s : fx + G.xs - G.s;
       this.levelTxt.setScale(u);
-      const fits = W / 2 - this.levelTxt.displayWidth / 2 > leftEnd && W / 2 + this.levelTxt.displayWidth / 2 < rightStart;
-      this.levelTxt.setPosition(W / 2, fits ? y : y + pb.height / 2 + G.xs + this.levelTxt.displayHeight / 2);
+      const half = this.levelTxt.displayWidth / 2, fits = W / 2 - half > leftEnd && W / 2 + half < rightStart;
+      this.levelTxt.setPosition(W / 2, fits ? y : below + this.levelTxt.displayHeight / 2);
+      if (own && !fits) this.levelTxt.setPosition(G.s + half, fy); // (beside the friends, or left out: the start card says it too)
+      this.levelTxt.setVisible(!this.tut && !(own && !fits && G.s + 2 * half > fx)); // (the tutorial's strip takes its place)
+      this.tut?.layout(leftEnd, rightStart, y, y + pb.height / 2);
       this.placeButtons();
       this.halo.setAlpha(Math.min(W, H) < 600 ? 0.32 : 0.22);
       // RenderTexture.resize keeps the old backing texture in Phaser 3.90, so make a fresh one per size
@@ -289,8 +300,8 @@ const nestFront = (scene) => {
         this.dark = this.worldObj(this.add.renderTexture(0, 0, dw, dh).setOrigin(0).setDepth(20));
       }
       this.overlay?.layout();
-      this.tut?.layout();
-      this.missionT?.setPosition(this.gemIcon.x - this.gemIcon.displayWidth / 2, this.gemIcon.y + this.gemIcon.displayHeight / 2 + 14);
+      const low = Math.max(this.gemIcon.y + this.gemIcon.displayHeight / 2, own ? fy + fs / 2 : 0, this.levelTxt.visible && !fits ? this.levelTxt.y + this.levelTxt.displayHeight / 2 : 0);
+      this.missionT?.setScale(u).setPosition(this.gemIcon.x - this.gemIcon.displayWidth / 2, low + 14); // (under a second row, when there is one)
       this.refreshHud();
     }
 
@@ -323,9 +334,12 @@ const nestFront = (scene) => {
         [SB.AREAS[def.area], 26, "#1f7f72"],
       ];
       if (def.tip) lines.push([def.tip, 26, INK]);
-      // the side mission of every cave, said on its start card (and shown by the gem counter in the HUD)
-      lines.push([`Side mission: find the ${this.w.gems.length} hidden gems (only a ping shows them)`, 26, "#2a6f9e"]);
-      if (this.levelIdx === 0) lines.push([`${SB.SCHEME_LABEL[this.input2.scheme]}`, 22, "#5d566e"]);
+      // the side mission of every cave, said on its start card (and shown by the gem counter in the HUD); the first time
+      // in cave 1 the tutorial explains gems and controls one at a time instead
+      if (!this.wantsTutorial()) {
+        lines.push([`Side mission: find the ${this.w.gems.length} hidden gems (only a ping shows them)`, 26, "#2a6f9e"]);
+        if (this.levelIdx === 0) lines.push([`${SB.SCHEME_LABEL[this.input2.scheme]}`, 22, "#5d566e"]);
+      }
       lines.push([touch ? "tap to start" : "press any key to start", 26, "#c2367e"]);
       this.makeOverlay(lines, [], () => {
         this.started = true; this.cameras.main.fadeIn(SB.calm() ? 0 : 250, 28, 31, 58);
@@ -355,7 +369,7 @@ const nestFront = (scene) => {
       const tk = SB.textK();
       const objs = [this.add.rectangle(0, 0, 10, 10, 0x141224, 0.72).setOrigin(0).setDepth(200).setInteractive()];
       const card = SB.panel(this).setDepth(200.5);
-      const texts = [];
+      const texts = [], checks = [];
       for (const [item, size, color] of lines) {
         if (item.stars !== undefined) {
           const row = this.add.container(0, 0, [0, 1, 2].map((k) => { const im = this.add.image((k - 1) * 70, 0, k < item.stars ? "star_on" : "star_off"); return im.setScale(60 / im.height); })).setSize(210, 70).setDepth(201);
@@ -363,9 +377,9 @@ const nestFront = (scene) => {
           objs.push(row);
         } else if (item.check !== undefined) {
           const st = this.add.image(-12, 0, item.check ? "star_on" : "star_off"), t = this.add.text(12, 0, item.text, { fontFamily: SB.FONT, fontSize: `${Math.round(26 * tk)}px`, fontStyle: "700", color: INK }).setOrigin(0, 0.5);
-          st.setScale(30 / st.height).setX(-t.width / 2 - 8);
-          t.setX(-t.width / 2 + 14);
-          objs.push(this.add.container(0, 0, [st, t]).setSize(t.width + 50, 38).setDepth(201));
+          st.setScale(30 / st.height);
+          checks.push([st, t]);
+          objs.push(this.add.container(0, 0, [st, t]).setDepth(201));
         } else {
           // headings keep their colour and ink outline; smaller text on the cream card is plain dark ink
           const big = size > 40;
@@ -373,6 +387,9 @@ const nestFront = (scene) => {
           t.baseSize = size * tk; texts.push(t); objs.push(t);
         }
       }
+      // check rows: one width for all, so their stars line up in a column and their texts start together
+      const cw = Math.max(...checks.map(([, t]) => t.width));
+      for (const [st, t] of checks) { st.setX(-cw / 2 - 8); t.setX(-cw / 2 + 14); st.parentContainer.setSize(cw + 50, 38); }
       // buttons: [label, fn, primary]; the primary one (teal) is the main action and what Enter picks, the others are cream
       const btns = buttons.map(([label, fn, primary]) => SB.button(this, label, () => { close(); fn(); }, { size: 30, minW: 150, primary, cream: !primary }).setDepth(202));
       const main = buttons.find((b) => b[2]) || buttons[0];
@@ -435,7 +452,6 @@ const nestFront = (scene) => {
           const gust = w.gustOn();
           const toWorld = (p) => ({ x: cam.worldView.x + (p.x * SB.D) / cam.zoom, y: cam.worldView.y + (p.y * SB.D) / cam.zoom });
           const it = this.pilot ? this.pilot() : this.input2.intent(bs, toWorld);
-          if (it.act) this.tut?.acted(it);
           w.step(DT, it);
           if (!gust && w.gustOn() && this.windCells.length) SB.audio.play("gust");
         }
@@ -481,12 +497,12 @@ const nestFront = (scene) => {
                         break;
           }
           case "sniff":
-            if (!this.tut && (this.levelIdx < 5 || !this.sniffed)) { this.pop("sniff…?", e.x, e.y - 40, "#c9c2dc", 22); this.showHint(); }
+            if (this.levelIdx < 5 || !this.sniffed) { this.pop("sniff…?", e.x, e.y - 40, "#c9c2dc", 22); if (!this.tut) this.showHint(); } // (the tutorial strip already says to ping)
             this.sniffed = true; SB.audio.squeak(f.kind, 0.35); break;
           case "join": this.happy(e); this.iconPop(fi); if (this.levelIdx === 0 && !this.nestHinted && !this.tut) { this.nestHinted = true; this.showHint("now lead her home to the glowing nest"); } for (let k = 0; k < 3; k++) this.time.delayedCall(k * 120, () => this.pop("♥", e.x + (k - 1) * 16, e.y - 30, "#ff6fb5", 26)); break;
           case "home": this.homeOrder.push(fi); this.homeFrom[fi] = [f.x, f.y + SB.C.F_HH, this.time.now]; this.happy(e); this.iconPop(fi); this.pop("home!", e.x, e.y - 40, "#3fc5b2"); this.fx(this.confetti, 24, w.L.nest.x, w.L.nest.y - T * 0.6); break;
           case "mushroom": this.happy(e); this.pop("bells ring again!", e.x, e.y - 70, "#f6c445", 22); this.fx(this.sparks, 12, e.x, e.y - 30); this.bellPop(); break;
-          case "spider": if (w.t - (this.eekT ?? -9) > 1) { this.eekT = w.t; this.pop("eek!", w.bat.x, w.bat.y - 34, "#ff6fb5"); SB.audio.squeak("pip"); this.scaredT = 0.8; } break;
+          case "spider": if (w.t - this.eekT > 1) { this.eekT = w.t; this.pop("eek!", w.bat.x, w.bat.y - 34, "#ff6fb5"); SB.audio.squeak("pip"); this.scaredT = 0.8; } break;
           case "bump": this.bumped(e); break;
           case "douse": this.pop("drip!", e.x, e.y - 30, "#3fc5b2"); break;
           case "crash": this.shake(120, 0.004); this.fx(this.dust, 6, e.x, e.y); break;
@@ -502,7 +518,7 @@ const nestFront = (scene) => {
             break;
           }
           case "empty":
-            this.pop(`no pings! wait ${Math.ceil(e.wait)}s`, w.bat.x, w.bat.y - 44, "#c9c2dc", 22); this.scaredT = 0.6;
+            this.pop(`no bells left! wait ${Math.ceil(e.wait)} s`, w.bat.x, w.bat.y - 44, "#c9c2dc", 22); this.scaredT = 0.6;
             this.tweens.add({ targets: this.bellIcon, angle: { from: -18, to: 18 }, duration: 70, yoyo: true, repeat: 3, onComplete: () => this.bellIcon.setAngle(0) });
             break;
           case "recharge": this.bellPop(); break;
@@ -548,8 +564,8 @@ const nestFront = (scene) => {
     missionTag() {
       if (this.pilot) return;
       const t = this.hudText(`side mission: ${this.w.gems.length} gems`, 20, "#bfeaff").setOrigin(0, 0.5);
-      const place = () => t.setScale(SB.uiScale(SB.vw(), SB.vh())).setPosition(this.gemIcon.x - this.gemIcon.displayWidth / 2, this.gemIcon.y + this.gemIcon.displayHeight / 2 + 14);
-      place(); this.missionT = t;
+      this.missionT = t;
+      this.layout(); // (puts it in its place)
       this.tweens.add({ targets: this.gemIcon, scale: { from: this.gemIcon.scale * 1.35, to: this.gemIcon.scale }, duration: 450, yoyo: false, repeat: 2, ease: "Sine.easeOut" });
       this.time.delayedCall(4500, () => this.tweens.add({ targets: t, alpha: 0, duration: 500, onComplete: () => { t.destroy(); if (this.missionT === t) this.missionT = null; } }));
     }
@@ -660,8 +676,15 @@ const nestFront = (scene) => {
       }
     }
 
+    // x moved in from the screen's sides as far as a text needs, so its ends are never cut off
+    inView(t, x) {
+      const v = this.cameras.main.worldView, m = t.displayWidth / 2 + SB.GAP.xs;
+      return v.width > 2 * m ? Phaser.Math.Clamp(x, v.x + m, v.right - m) : v.centerX;
+    }
+
     pop(text, x, y, color, size = 30) {
       const t = this.worldObj(this.add.text(x, y, text, { fontFamily: SB.FONT, fontSize: `${Math.round(size * SB.textK())}px`, fontStyle: "700", color, stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(40));
+      t.setX(this.inView(t, x));
       this.tweens.add({ targets: t, y: y - 40, alpha: 0, duration: 1200, ease: "Cubic.easeOut", onComplete: () => t.destroy() });
     }
 
@@ -701,7 +724,7 @@ const nestFront = (scene) => {
       }
       this.bat.setAlpha(b.invuln > 0 && Math.floor(now / 90) % 2 ? 0.4 : 1);
       this.halo.setPosition(b.x + this.nudges.pip[0], b.y + this.nudges.pip[1]);
-      this.hint?.setPosition(b.x, b.y + 52);
+      if (this.hint) this.hint.setPosition(this.inView(this.hint, b.x), b.y + 52);
 
       // friends: walk / hop / crawl / slide / fly cycles in the direction they move (side, mirrored for left; away
       // from us when climbing or flying up; toward us flying down), the idle picture when they stand; "?" when waiting
@@ -815,13 +838,7 @@ const nestFront = (scene) => {
           if (t <= 0 || t >= 1) return;
           const e = 1 - Math.pow(1 - t, 3), r = 24 + (SB.C.PING_R - 24) * e - k * 10, a = (1 - t) * (k ? 0.5 : 0.7);
           if (r < 12) return;
-          g.lineStyle(k ? 3 : 4, c, a).beginPath();
-          for (let j = 0; j <= 72; j++) {
-            const th = (j / 72) * Math.PI * 2, rr = r + (calm ? 0 : Math.sin(th * 5 + age * 1.6 + k) * 4 * (1 - t));
-            const x = p.x + Math.cos(th) * rr, y = p.y + Math.sin(th) * rr;
-            if (j) g.lineTo(x, y); else g.moveTo(x, y);
-          }
-          g.strokePath();
+          SB.ring(g, p.x, p.y, (th) => r + (calm ? 0 : Math.sin(th * 5 + age * 1.6 + k) * 4 * (1 - t)), k ? 3 : 4, c, a);
         });
       }
       // wind streaks show over the dark while a gust blows

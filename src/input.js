@@ -2,14 +2,14 @@
 // Pip always flies (15 Dec): he hovers in place by himself, and every scheme only steers him through the air.
 //   keys: WASD / arrows fly in any direction, Space pings; on a touch screen, five on-screen buttons
 //   tap:  tap where Pip should fly and he flies there; press and hold 0.3 s = ping
-//   drag: hold and drag toward where Pip should fly, quick tap = ping
+//   drag: Pip flies toward the held finger (or mouse) and follows it, quick tap = ping
 // act (true for one step) says the player just used a control; the tutorial waits for it.
 (function (root) {
   "use strict";
   const SB = root.SB = root.SB || {};
   SB.SCHEMES = ["keys", "tap", "drag"];
-  SB.SCHEME_LABEL = { keys: "Keys: arrows or WASD fly, Space pings", tap: "Tap: tap where Pip should fly, hold to ping", drag: "Drag: drag to fly, tap to ping" };
   SB.touch = () => matchMedia("(pointer: coarse)").matches || new URLSearchParams(location.search).has("buttons");
+  SB.SCHEME_LABEL = { keys: SB.touch() ? "Keys: buttons on the screen" : "Keys: arrows or WASD, Space pings", tap: "Tap: tap to fly there, hold to ping", drag: "Drag: hold to fly there, tap to ping" };
 
   class Input {
     constructor(scene, scheme) {

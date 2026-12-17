@@ -68,15 +68,8 @@
             const e = 1 - Math.pow(1 - t, 3), r = R * (0.75 + e * 2.4) - k * lw * 1.6;
             const al = Math.min(1, t / 0.12) * Math.pow(1 - t, 1.4) * (k ? 0.82 : 0.9);
             if (r < R * 0.6 || al < 0.01) return;
-            for (const [w, aa] of [[lw * 2.2, al * 0.22], [lw, al * 0.75], [lw * 0.45, al]]) {
-              g.lineStyle(w, c, aa).beginPath();
-              for (let j = 0; j <= 96; j++) {
-                const th = (j / 96) * Math.PI * 2, r2 = r + Math.sin(th * 5 + age * 1.4 + k) * lw * 0.6 * (1 - t * 0.6);
-                const x = cx + Math.cos(th) * r2, y = cy + Math.sin(th) * r2;
-                if (j) g.lineTo(x, y); else g.moveTo(x, y);
-              }
-              g.strokePath();
-            }
+            const rad = (th) => r + Math.sin(th * 5 + age * 1.4 + k) * lw * 0.6 * (1 - t * 0.6);
+            for (const [w, aa] of [[lw * 2.2, al * 0.22], [lw, al * 0.75], [lw * 0.45, al]]) SB.ring(g, cx, cy, rad, w, c, aa);
           });
         }
       }
@@ -240,18 +233,19 @@
     // keys pressed while the card was opening (the Esc that opened it) do not close it again
     key(name, fn) { this.input.keyboard.on(`keydown-${name}`, () => this.time.now - this.born > 250 && fn()); }
     scrollBy(dy) { this.cameras.main.scrollY = Math.max(0, Math.min(this.scrollMax, this.cameras.main.scrollY + dy)); }
-    // centres the content on the screen and wraps the card around it (G.m padding on all sides); when it is taller
+    // centres the content on the screen and wraps the card around it (pad, G.m by default, on all sides); when it is taller
     // than the screen it starts G.s + G.m from the top and the card scrolls
-    wrapCard(items) {
+    wrapCard(items, pad = SB.GAP.m) {
       const W = SB.vw(), H = SB.vh(), G = SB.GAP;
       SB.cam(this.cameras.main);
       this.dim.setSize(W, H);
       SB.centerOn(items, W / 2, H / 2);
       const b = SB.bbox(items);
-      if (b.height + 2 * SB.CARD_PAD > H - 2 * G.s) items.forEach((o) => o.setY(o.y + G.s + SB.CARD_PAD - b.y));
-      this.cardCheck = SB.wrap(this.scene.key, this.card, items);
+      const p = pad + SB.CARD_PAD - G.m, tall = b.height + 2 * p > H - 2 * G.xs;
+      if (tall) items.forEach((o) => o.setY(o.y + G.s + p - b.y));
+      this.cardCheck = SB.wrap(this.scene.key, this.card, items, pad);
       const cb = this.card.getBounds();
-      this.scrollMax = Math.max(0, cb.bottom + G.s - H);
+      this.scrollMax = tall ? Math.max(0, cb.bottom + G.s - H) : 0;
       this.cameras.main.scrollY = Math.min(this.cameras.main.scrollY, this.scrollMax);
     }
     spacing() { return this.cardCheck ? [this.cardCheck] : []; }
@@ -352,7 +346,7 @@
         }
         return y - G.s;
       };
-      const R = this.rowsDef, top = this.head.displayHeight + G.m;
+      const R = this.rowsDef, top = this.head.displayHeight + (twoCol ? G.s : G.m); // (a little tighter on a phone on its side, so all of it fits)
       this.head.setPosition(0, this.head.displayHeight / 2);
       if (twoCol) {
         col([R[0], R[1], R[3], R[4]], 0, top, true);
@@ -362,7 +356,7 @@
         col([...R, { btns: [...this.extra, this.close] }], 0, top, colW > 520);
         this.head.setX(colW / 2);
       }
-      this.wrapCard(items);
+      this.wrapCard(items, twoCol ? G.s : G.m);
     }
   }
 
@@ -442,15 +436,13 @@
     }
   }
 
-  // the intro tells the goal in plain words under its panels, then one page with the rules of every cave
-  // (no panel art on that page, just the words)
+  // the intro tells the goal in plain words under its panels (the rules are taught in cave 1, see tutorial.js)
   SB.STORY_TEXT = {
     intro: [
       "Pip the little bat lives in a cosy nest with his five best friends.",
       "One stormy night, a big gust blew his friends away into the dark caves!",
       "Pip is scared of the dark... but his friends are lost and need him.",
       "So Pip pings! His echo lights up the cave for a moment and shows where his friends hide.",
-      "In every cave:\n1. Ping to light up the dark and find your lost friends.\n2. Fly close and they follow you.\n3. Lead everyone home to the glowing nest.\n\nSide mission: every cave hides 3 gems that only show in a ping. Find them all, and don't bump into anything, for 3 stars!",
     ],
   };
 
@@ -463,6 +455,7 @@
       this.story = data?.story || "intro";
       this.next = data?.next || ["Select"];
       this.k = 0;
+      this.ended = false; // (the scene object lives on: without this only the first story of a session could end)
     }
 
     create() {

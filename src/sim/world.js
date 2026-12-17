@@ -11,7 +11,7 @@
     PING_R: 340, PING_GROW: 0.3, PING_FADE: 1.8, REVEAL_HOLD: 4,
     BAT_HW: 19, BAT_HH: 13, F_HW: 13, F_HH: 13,
     WALK: 165, HOP: 390, GAP: 64, JOIN: 110,
-    NEST_R: 80, NEST_HW: 58, NEST_H: 46, NEST_BOWL: 40, NEST_FLOOR: 12, CAP_TOP: 7, CAP_BOT: 21, BAT_FEET: 6, GEM_SINK: 10, GEM_H: 40, MUSH_R: 75, INVULN: 1.2,
+    NEST_CALL: 240, NEST_HW: 58, NEST_H: 46, NEST_BOWL: 40, NEST_FLOOR: 12, CAP_TOP: 7, CAP_BOT: 21, BAT_FEET: 6, GEM_SINK: 10, GEM_H: 40, MUSH_R: 75, INVULN: 1.2,
     STAL_SHAKE: 0.55, STAL_REACH: 7, STAL_REGROW: 7,
     SPIDER_R: 16, SPIDER_SPEED: 1.5,
     DRIP_EVERY: 2.4, DOUSE: 2.5,
@@ -469,11 +469,12 @@
 
     stepFriends(dt) {
       const b = this.bat, nest = this.L.nest;
-      const atNest = Math.hypot(b.x - nest.x, b.y - nest.y) < C.NEST_R * 2;
+      // with Pip this close to the nest (5 tiles, the nest in full view) the line heads into it on its own
+      const atNest = Math.hypot(b.x - nest.x, b.y - nest.y) < C.NEST_CALL;
       for (const f of this.friends) {
         const d = Math.hypot(f.x - b.x, f.y - b.y);
-        // a friend Pip has not pinged stays hidden in the dark: it only sniffles (a hint to ping)
-        if (f.state === "lost" && !f.found && d < C.SNIFF_R && this.t - (this.sniffAt[f.id] ?? -9) > 3) {
+        // a friend Pip has not pinged stays hidden in the dark: it only sniffles (a hint to ping, so not while a ping is out)
+        if (f.state === "lost" && !f.found && d < C.SNIFF_R && !this.pings.length && this.t - (this.sniffAt[f.id] ?? -9) > 3) {
           this.sniffAt[f.id] = this.t;
           this.events.push({ type: "sniff", id: f.id, x: f.x, y: f.y });
         }
@@ -490,7 +491,7 @@
         if (SB.KINDS[f.kind].move === "fly") this.fly(f, tp, dt);
         else {
           // walkers keep a little space from the walker ahead of them instead of piling onto one spot
-          let tx = tp.x;
+          let tx = this.dirtAhead(f, tp.x);
           if (prev && Math.abs(prev.y - f.y) < T && Math.abs(tx - prev.x) < C.SPACE) tx = prev.x + (f.x < prev.x ? -C.SPACE : C.SPACE);
           this.walk(f, this.dropToward(f, tx, tp.y), dt);
           prev = f;
@@ -530,6 +531,8 @@
         const wet = this.markAt(ahead, feet) === SB.MARK.WET || this.markAt(ahead, feet + 1) === SB.MARK.WET;
         if (gap && ab === "hop") { f.vy = -C.HOP; f.hopping = true; f.hopDir = dir; f.vx = dir * C.WALK; this.events.push({ type: "hop", id: f.id, x: f.x, y: f.y }); }
         else if (gap) { f.vx = 0; f.wait = "gap"; }
+        // Tiny's web pit: only she climbs out of one, so the others stop at its edge instead of falling in for good
+        else if (ab !== "climb" && this.webPit(ahead, feet + 1, dir)) { f.vx = 0; f.wait = "gap"; }
         else if (wet && ab !== "wet") { f.vx = 0; f.wait = "wet"; }
       }
       const climbing = ab === "climb" && dir && this.markAt(col, feet) === SB.MARK.WEB && this.solidAt(ahead, feet);
@@ -549,6 +552,27 @@
         else if (!this.solidAt(c, feet - 1) && !this.solidAt(c, feet - 2) && !this.solidAt(Math.floor(f.x / T), feet - 2)) f.vy = -C.HOP;
         else { f.stuck = true; f.wait = "wall"; }
       }
+    }
+
+    // a hole in the floor (row r, from column c on in direction dir) with a web strand in it
+    webPit(c, r, dir) {
+      for (let k = 0; k < 8 && !this.walkSolid(c, r); k++, c += dir) if (this.markAt(c, r) === SB.MARK.WEB) return true;
+      return false;
+    }
+
+    // Moley walks up to soft dirt that Pip is near (2 tiles) and digs it, also while he waits in front of it: the line
+    // keeps a gap behind him, so she used to stand there doing nothing until he flew past the wall
+    dirtAhead(f, tx) {
+      if (SB.KINDS[f.kind].ability !== "dig") return tx;
+      const b = this.bat, feet = Math.floor((f.y + C.F_HH - 1) / T), col = Math.floor(f.x / T);
+      if (Math.abs((feet + 0.5) * T - b.y) > 4 * T) return tx;
+      for (const dir of [1, -1]) {
+        let c = col;
+        while (Math.abs(c - col) < 6 && !this.solidAt(c, feet)) c += dir;
+        const x = (c + 0.5) * T;
+        if (this.solid[feet * this.L.w + c] === 2 && Math.abs(x - b.x) < 2.5 * T) return x + dir * T;
+      }
+      return tx;
     }
 
     // Pip is far below a walker that stands right over him: the walker heads for the nearest ledge edge
