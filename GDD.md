@@ -35,7 +35,7 @@ Light framing, told in a few doodle comic panels (no dialogue trees).
   - Only a ping finds friends (an unpinged friend just sniffles when Pip is near), gems, sleepy bridges and secret walls.
 - **Gems:** 3 per level, invisible until a ping reaches them; then they glow and Pip can pick them up.
 - **Secret walls:** look exactly like rock; a ping shows the gap behind (a hidden nook, or in some levels the way on).
-- **Flight:** gentle gravity with flaps; the bat can hover briefly.
+- **Flight:** Pip always flies and hovers by himself; the player only steers him.
 - **Cave hazards:**
   - Stalactites can fall when you fly under them.
   - Spiders hang from threads and move up and down.
@@ -63,8 +63,8 @@ A friend that cannot pass waits with a "?" until Pip brings the line back.
 ## 5. Controls (all three supported)
 | Scheme | Fly | Ping |
 |---|---|---|
-| One-button tap/click | tap left or right of Pip = flap that way (a short push, then he glides to a stop); tap on him = straight up | press-and-hold 0.3 s |
-| Drag direction | drag finger/mouse = direction | tap |
+| One-button tap/click | tap where Pip should fly and he flies there | press-and-hold 0.3 s |
+| Drag | hold a finger/the mouse where Pip should fly and he follows it | tap |
 | Keyboard + touch | WASD / arrows | Space; on-screen buttons on phone |
 
 The game picks a default per device and offers the option in settings.
