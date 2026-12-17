@@ -448,7 +448,7 @@
   // the intro tells the goal in plain words under its panels (the rules are taught in cave 1, see tutorial.js)
   SB.STORY_TEXT = {
     intro: [
-      "Pip the little bat lives in a cosy nest with his five best friends.",
+      "Pip the little bat lives in a cozy nest with his five best friends.",
       "One stormy night, a big gust blew his friends away into the dark caves!",
       "Pip is scared of the dark... but his friends are lost and need him.",
       "So Pip pings! His echo lights up the cave for a moment and shows where his friends hide.",
@@ -468,7 +468,7 @@
     }
 
     create() {
-      this.cameras.main.setBackgroundColor(0x141224);
+      this.cameras.main.setBackgroundColor(SB.NIGHT); // the same night as the page around it (the strip next to a phone's camera)
       this.texts = SB.STORY_TEXT[this.story] || [];
       // pages: every panel, plus text-only pages when the story has more lines than panels
       this.keys = SB.STORIES[this.story].concat(this.texts.slice(SB.STORIES[this.story].length).map(() => null));
