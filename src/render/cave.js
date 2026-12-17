@@ -360,9 +360,10 @@
       o.tex.refresh();
       return k;
     };
-    // cut into GPU-friendly chunks
-    const chunks = [], C = 2048;
-    for (let y = 0; y < main.height; y += C) for (let x = 0; x < main.width; x += C) {
+    // cut into GPU-friendly chunks; neighbours share 4 px, or a hairline of the background shows between them when
+    // the camera stops between two pixels
+    const chunks = [], C = 2048, STEP = C - 4;
+    for (let y = 0; y < main.height; y += STEP) for (let x = 0; x < main.width; x += STEP) {
       const k = `${key}_c${chunks.length}`, w = Math.min(C, main.width - x), h = Math.min(C, main.height - y);
       const o = texCanvas(scene, k, w, h);
       o.ctx.drawImage(main, x, y, w, h, 0, 0, w, h);
