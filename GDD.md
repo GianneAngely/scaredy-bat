@@ -8,7 +8,7 @@
 | Platform | Web browser (itch.io), desktop + phone |
 | Engine | Phaser 3 (same stack as Cake Tower); all art made in Google Flow, composed in code |
 | Language | English |
-| Length | 1–2 hours, ~20 levels in 4 cave areas |
+| Length | 40 to 60 minutes, 20 levels in 4 cave areas |
 | Visual style | Doodle: thick brush-pen lines, flat colours (same family as Owl Stare) |
 | Mood | Cozy and gentle, a little tense in the dark, a bit of planning, lots of cute fear reactions |
 
@@ -43,7 +43,7 @@ Light framing, told in a few doodle comic panels (no dialogue trees).
 - **Light sources:**
   - Fireflies can be collected; they follow Pip and give a small permanent light.
   - Glowing mushrooms, once tapped, stay lit permanently (checkpoints, and a way to "save" pings).
-- **Lost friends:** 1–4 per level. A ping that reaches one makes it light up and squeak; fly close and it joins the line. Moley, Ribbit, Tiny and Shelly walk, hop, crawl and slide along the cave FLOOR under Pip; only Dusty flies. Pip must pick a route the walkers can use (no gaps too wide, no walls too tall).
+- **Lost friends:** 1–5 per level. A ping that reaches one makes it light up and squeak; fly close and it joins the line. Moley, Ribbit, Tiny and Shelly walk, hop, crawl and slide along the cave FLOOR under Pip; only Dusty flies. Pip must pick a route the walkers can use (no gaps too wide, no walls too tall).
 - **Fail state (cozy):**
   - Bumping a hazard makes Pip startle; the last friend in the line gets spooked and runs back to where it was found, and Pip returns to the last lit mushroom.
   - There is no game over and no lives.
@@ -75,7 +75,7 @@ Settings (all saved): music volume, sound volume, controls, motion (full / reduc
 full screen, reset progress (asks first). Pause (Esc / P / the II button): resume, restart, settings, leave level
 (asks first).
 
-## 6. Levels & progression (~20 levels)
+## 6. Levels & progression (20 levels)
 | Area | Levels | New idea |
 |---|---|---|
 | 1. Home Burrow | 1–5 | flying, ping, leading a friend home |
