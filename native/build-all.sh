@@ -12,7 +12,7 @@ cd "$ROOT"
 # --- 1. stage web files (same checks and file set as tools/build-zip.sh) ---
 if grep -q 'placeholders.js\|render/art.js\|render/pip.js' index.html; then echo "index.html still loads dev placeholder art"; exit 1; fi
 node -e '
-global.window = global; require("./assets/art.js"); require("./src/render/sprites.js");
+global.window = global; for (let i = 1; i <= 8; i++) require("./assets/art" + i + ".js"); require("./src/render/sprites.js");
 const miss = Object.keys(SB.ART).filter((k) => !SB.ART_DATA[k]);
 if (miss.length) { console.log("missing art:", miss.join(" ")); process.exit(1); }'
 W="$NATIVE/www"
@@ -20,7 +20,7 @@ rm -rf "$W" && mkdir -p "$W/assets" "$W/src"
 cp index.html "$W/"
 cp -R lib "$W/lib"
 cp -R assets/fonts "$W/assets/fonts"
-cp assets/art.js assets/music.js "$W/assets/"
+cp assets/art[1-8].js assets/music.js "$W/assets/"
 cp CREDITS.md "$W/"
 for f in $(grep -o 'src="src/[^"]*"' index.html | sed 's/src="//;s/"//'); do mkdir -p "$W/$(dirname "$f")"; cp "$f" "$W/$f"; done
 echo "staged www: $(du -sh "$W" | cut -f1)"

@@ -1,5 +1,5 @@
 // Art loading. Every picture in the game is a Flow-made image, cut out and packed by tools/pack-art.py into
-// assets/art.js (SB.ART_DATA: key -> data URI), so the game also runs from file:// without a server.
+// assets/art1.js to art8.js (SB.ART_DATA: key -> data URI), so the game also runs from file:// without a server.
 // SB.ART lists each sprite's size in the world (px; one tile is 48): h = display height, w = display width.
 (function (root) {
   "use strict";

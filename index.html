@@ -12,25 +12,84 @@
 </head>
 <body>
 <div id="game"></div>
-<div id="loading" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#fff3dc;font:700 28px Gaegu,sans-serif;pointer-events:none">loading…</div>
-<script src="lib/phaser.min.js"></script>
-<script src="src/prefs.js"></script>
-<script src="src/sim/world.js"></script>
-<script src="src/sim/auto.js"></script>
-<script src="src/levels/area1.js"></script>
-<script src="src/levels/area2.js"></script>
-<script src="src/levels/area3.js"></script>
-<script src="src/levels/area4.js"></script>
-<script src="assets/art.js"></script>
-<script src="assets/music.js"></script>
-<script src="src/render/sprites.js"></script>
-<script src="src/render/cave.js"></script>
-<script src="src/input.js"></script>
-<script src="src/audio.js"></script>
-<script src="src/ui.js"></script>
-<script src="src/scenes/menu.js"></script>
-<script src="src/scenes/play.js"></script>
-<script src="src/tutorial.js"></script>
-<script src="src/main.js"></script>
+<div id="loading" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#fff3dc;font:700 28px Gaegu,sans-serif;text-align:center;white-space:pre-line;pointer-events:none">loading…</div>
+<script type="game" src="lib/phaser.min.js"></script>
+<script type="game" src="src/prefs.js"></script>
+<script type="game" src="src/sim/world.js"></script>
+<script type="game" src="src/sim/auto.js"></script>
+<script type="game" src="src/levels/area1.js"></script>
+<script type="game" src="src/levels/area2.js"></script>
+<script type="game" src="src/levels/area3.js"></script>
+<script type="game" src="src/levels/area4.js"></script>
+<script type="game" src="assets/art1.js"></script>
+<script type="game" src="assets/art2.js"></script>
+<script type="game" src="assets/art3.js"></script>
+<script type="game" src="assets/art4.js"></script>
+<script type="game" src="assets/art5.js"></script>
+<script type="game" src="assets/art6.js"></script>
+<script type="game" src="assets/art7.js"></script>
+<script type="game" src="assets/art8.js"></script>
+<script type="game" src="assets/music.js"></script>
+<script type="game" src="src/render/sprites.js"></script>
+<script type="game" src="src/render/cave.js"></script>
+<script type="game" src="src/input.js"></script>
+<script type="game" src="src/audio.js"></script>
+<script type="game" src="src/ui.js"></script>
+<script type="game" src="src/scenes/menu.js"></script>
+<script type="game" src="src/scenes/play.js"></script>
+<script type="game" src="src/tutorial.js"></script>
+<script type="game" src="src/main.js"></script>
+<script>
+// Runs the files above in order. Online they are all fetched at once with a percentage, and a file that fails or stands
+// still for 20 s is asked for again, so a dropped connection never leaves the game on "loading…" for good.
+// Opened from a folder (file:) there is no network and fetch is not allowed: the browser reads them one by one.
+(async () => {
+  const list = [...document.querySelectorAll('script[type="game"]')].map((s) => s.getAttribute("src"));
+  const box = document.getElementById("loading"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const got = list.map(() => 0), size = list.map(() => 0);
+  let waiting = 0, shown = 0;
+  const say = () => {
+    const all = size.reduce((a, b) => a + b, 0);
+    if (size.every(Boolean)) shown = Math.max(shown, Math.floor(100 * got.reduce((a, b, i) => a + Math.min(b, size[i]), 0) / all));
+    box.textContent = "loading…" + (shown ? " " + shown + "%" : "") + (waiting ? "\nthe internet dropped, trying again" : "");
+  };
+  const grab = async (src, i) => {
+    for (let n = 0; ; n++) {
+      const stop = new AbortController();
+      let still = setTimeout(() => stop.abort(), 20000);
+      try {
+        const r = await fetch(src, { signal: stop.signal, cache: n ? "reload" : "default" });
+        if (!r.ok) throw new Error(r.status);
+        size[i] = +r.headers.get("content-length") || 0;
+        const from = r.body.getReader(), text = new TextDecoder();
+        let code = "";
+        for (got[i] = 0; ;) {
+          const { done, value } = await from.read();
+          clearTimeout(still);
+          if (done) break;
+          still = setTimeout(() => stop.abort(), 20000);
+          code += text.decode(value, { stream: true }); got[i] += value.length; say();
+        }
+        if (n) { waiting--; say(); }
+        return code + text.decode() + "\n//# sourceURL=" + src;
+      } catch (e) {
+        clearTimeout(still);
+        if (!n) waiting++;
+        say();
+        await sleep(Math.min(5000, 800 * (n + 1)));
+      }
+    }
+  };
+  const run = (src, code) => new Promise((next) => {
+    const s = document.createElement("script");
+    if (code) s.textContent = code; else { s.onload = s.onerror = next; s.src = src; }
+    document.body.append(s);
+    if (code) next();
+  });
+  if (location.protocol === "file:") { for (const src of list) await run(src); return; }
+  const code = await Promise.all(list.map(grab));
+  for (let i = 0; i < list.length; i++) await run(list[i], code[i]);
+})();
+</script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Re-cuts every sprite from the raw Flow downloads in art/flow/raw/ into assets/art/, then packs assets/art.js.
+# Re-cuts every sprite from the raw Flow downloads in art/flow/raw/ into assets/art/, then packs assets/art1.js to art8.js.
 cd "$(dirname "$0")/.." || exit 1
 R=art/flow/raw; A=assets/art; T=$(mktemp -d)
 C() { python3 tools/cutout.py "$@" > /dev/null; }

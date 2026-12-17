@@ -106,6 +106,7 @@ The scripts in `tools/` play the game with real key, mouse and touch input in a 
 - `node tools/button-audit.mjs [touch]`: every button and shortcut on every screen
 - `node tools/ui-audit.mjs <outdir>`: spacing, text size and touch targets at nine screen sizes
 - `node tools/overlap-audit.mjs`: nobody sinks into the rock and nothing floats
+- `node tools/bad-net-test.mjs`: the game still opens when files drop, stall or fail on the way
 
 ## Build
 
