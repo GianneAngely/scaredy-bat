@@ -18,7 +18,9 @@
 import { open, sleep } from "./cdp.mjs";
 import { writeFileSync, mkdirSync } from "node:fs";
 
-const outDir = process.argv[2] || "report/overlap", outFile = `${outDir}/overlap-audit.txt`, [a, b] = (process.argv[3] || "1-20").split("-").map(Number), LIMIT = Number(process.argv[4] || 3);
+const outDir = process.argv[2] || "report/overlap", outFile = `${outDir}/overlap-audit.txt`, [a, b] = (process.argv[3] || "1-20").split("-").map(Number), LIMIT = Number(process.argv[4] || 3), STAND = 11;
+// (walkers stand ON the ledge: their feet reach over its ink line, up to STAND px into rock or a bridge's cap)
+const over = `((h) => h.n > (/Moley|Ribbit|Tiny|Shelly/.test(h.who) && /^(rock|bridge cap)/.test(h.what) ? ${STAND} : ${LIMIT}))`, isOver = eval(over);
 mkdirSync(outDir, { recursive: true });
 const t = await open({ width: 1280, height: 720, dpr: 1 });
 const P = "SB.game.scene.getScene('Play')";
@@ -187,13 +189,13 @@ try {
     // new worst hit, so its close-up shows that very frame
     await t.ev("SB.game.loop.sleep(); window.__T = performance.now(); window.__N = 0; window.__MAX = {}; 0");
     for (let g = 0, done = false; !done && g < 2000; g++) {
-      const b = await t.ev(`(() => { const s = ${P}, news = []; for (let k = 0; k < 30 && !s.w.done && !news.some((h) => h.n > ${LIMIT}); k++) {
+      const b = await t.ev(`(() => { const s = ${P}, news = []; for (let k = 0; k < 30 && !s.w.done && !news.some(${over}); k++) {
         window.__T += 16.67; SB.game.step(window.__T, 16.67); window.__N++;
         for (const h of ${PLAY}) { const id = h.who + " x " + h.what; if (h.n > (window.__MAX[id] || 0)) { window.__MAX[id] = h.n; news.push(h); } }
       } return { done: s.w.done, news }; })()`);
       for (const h of b.news) {
         const k = `${h.who} x ${h.what}`; seen[k] = h;
-        if (h.n > LIMIT) await snap(`L${lv}-${k.replace(/ /g, "_")}`, h.at[0], h.at[1]);
+        if (isOver(h)) await snap(`L${lv}-${k.replace(/ /g, "_")}`, h.at[0], h.at[1]);
       }
       done = b.done;
     }
@@ -201,9 +203,9 @@ try {
     if (!(await t.ev(`${P}.w.done`))) { fails++; lines.push(`L${lv} play: the pilot did not finish`); }
     for (const [k, h] of Object.entries(seen)) {
       worst[k.replace(/ \d+$/, "")] = Math.max(worst[k.replace(/ \d+$/, "")] || 0, h.n);
-      if (h.n > LIMIT) { fails++; lines.push(`L${lv} play: ${k}: ${h.n} px at ${h.at.map(Math.round)}`); }
+      if (isOver(h)) { fails++; lines.push(`L${lv} play: ${k}: ${h.n} px at ${h.at.map(Math.round)}`); }
     }
-    console.log(`L${lv}: layout ${lay.filter((h) => h.n > (h.what.includes("not on rock") ? 0 : LIMIT)).length} hits, play ${Object.values(seen).filter((h) => h.n > LIMIT).length} hits (${n} frames, done ${await t.ev(`${P}.w.done`)})`);
+    console.log(`L${lv}: layout ${lay.filter((h) => h.n > (h.what.includes("not on rock") ? 0 : LIMIT)).length} hits, play ${Object.values(seen).filter(isOver).length} hits (${n} frames, done ${await t.ev(`${P}.w.done`)})`);
   }
   lines.push("", "largest overlap seen per pair (px, limit " + LIMIT + "):", ...Object.entries(worst).sort((p, q) => q[1] - p[1]).map(([k, v]) => `  ${k}: ${v}`));
   if (t.errors.length) { fails++; lines.push("page errors: " + t.errors.join(" | ")); }

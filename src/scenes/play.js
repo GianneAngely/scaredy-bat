@@ -13,6 +13,9 @@
   // a stalactite's picture starts this far above its ceiling tile's edge: the root is hidden in the rock, its tip is
   // 42 px below the edge (the sim's hit box ends at 38)
   const STAL_UP = 20;
+  // how far walkers sink back onto the ground's ink line after being lifted clear of it, and how far above the floor
+  // tile's edge feet are in a puddle (its picture reaches from 17 to 1 px above that edge)
+  const FEET = 10, WET_FEET = -10;
   // the nest picture's bowl: its inner lip is an ellipse (fractions of the picture: centre, half width, half height,
   // measured on assets/art/nest.png); nestLipY(u) is the lip's lower edge at u across the picture (0..1), as a
   // fraction of the picture's height. The front rim is everything below that edge (its ink line included).
@@ -137,7 +140,7 @@ const nestFront = (scene) => {
       cave.lip = cave.tuck = null; // (frees the full-size canvases)
       this.friendS = w.friends.map((f) => SB.fit(this.add.image(f.x, f.y + SB.C.F_HH, `f_${f.kind}`).setOrigin(0.5, 1).setDepth(5).setVisible(false)));
       this.friendBorn = w.friends.map(() => -9); // when each friend was found (for its happy bounce)
-      this.homeOrder = []; this.homeFrom = []; this.nudges = {}; this.wallT = []; // who came home in which order, and where each hopped in from
+      this.homeOrder = []; this.homeFrom = []; this.nudges = {}; this.wallT = []; this.feet = []; // who came home in which order, and where each hopped in from
       this.bubbles = w.friends.map(() => this.add.text(0, 0, "?", { fontFamily: SB.FONT, fontSize: "30px", fontStyle: "700", color: "#fff3dc", stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(41).setVisible(false));
       this.flyS = w.fireflies.map((f) => SB.fit(this.add.image(f.x, f.y, "firefly").setDepth(26)));
       // a soft light behind Pip keeps the dark bat readable on the dark cave
@@ -778,6 +781,14 @@ const nestFront = (scene) => {
           if (!this.nudge(s, i, way, s.depth > 5 ? art : artNoNest) && way !== ALL_DIRS) {
             s.setPosition(f.x, f.y + SB.C.F_HH + dy); this.nudge(s, i, ALL_DIRS, s.depth > 5 ? art : artNoNest);
           }
+          // the lift leaves air under the feet (a little room to spare, and the dips between the outline's bumps): walkers
+          // sink back until they stand on the ink line, and Shelly sits in her puddle. Going down is eased, going up is not
+          // (a late step would leave the feet inside the rock); pushed aside by a wall they do not sink
+          if (gait !== "fly" && !f.climbing) {
+            const floor = f.y + SB.C.F_HH, wet = w.markAt(Math.floor(f.x / T), Math.floor((floor - 2) / T)) === SB.MARK.WET;
+            const [side, lift] = this.nudges[i], want = wet ? WET_FEET : lift + (side ? 0 : Math.min(FEET, -lift)), was = this.feet[i] ?? want;
+            s.y = floor + dy + (this.feet[i] = Math.min(want + 1, was + (want - was) * Math.min(1, dt * 14)));
+          } else this.feet[i] = undefined;
         }
         s.setAngle(ang);
         // (at a wall only after a moment, and only when Pip has gone on without it: a line that turns round touches walls too)
