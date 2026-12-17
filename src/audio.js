@@ -1,4 +1,4 @@
-// Scaredy Bat sound: effects synthesized with Web Audio, plus one CC0 music loop (assets/music.js, see CREDITS.md).
+// Scaredy Bat sound: effects synthesized with Web Audio, plus one music loop (assets/music.js, see CREDITS.md).
 // Music and effects have their own volume (SB.prefs "music" / "sfx"). Unlocked on the first tap or key.
 // ?mute (every test run) keeps the game silent whatever the settings say.
 (function (root) {
@@ -33,20 +33,21 @@
     mus.gain.setTargetAtTime(vol("music") * 0.55, ac.currentTime, 0.1);
   });
 
-  // the music loop: decoded once from the packed MP3, then looped (trimmed a little at both ends so the MP3's
-  // silent padding never makes a gap)
+  // the music loop: decoded once from the packed MP3, then looped. The file holds half a second of the loop's end
+  // before it and half a second of its start after it, so the MP3's silent padding never makes a gap
+  const LOOP_START = 0.5, LOOP_LENGTH = 55.384626; // seconds: 30 bars at 130 bpm
   function startSong() {
     wantSong = true;
     if (!ac || song || !SB.MUSIC_DATA) return;
     const play = () => {
       if (song || !songBuf) return;
       song = ac.createBufferSource();
-      song.buffer = songBuf; song.loop = true; song.loopStart = 0.06; song.loopEnd = songBuf.duration - 0.06;
+      song.buffer = songBuf; song.loop = true; song.loopStart = LOOP_START; song.loopEnd = LOOP_START + LOOP_LENGTH;
       const g = ac.createGain(); g.gain.setValueAtTime(0, ac.currentTime); g.gain.linearRampToValueAtTime(1, ac.currentTime + 3);
-      song.connect(g); g.connect(mus); song.start(0, 0.06);
+      song.connect(g); g.connect(mus); song.start(0, LOOP_START);
     };
     if (songBuf) return play();
-    const b64 = SB.MUSIC_DATA.calm_track.split(",")[1], bin = atob(b64), bytes = new Uint8Array(bin.length);
+    const b64 = SB.MUSIC_DATA.lonely_witch.split(",")[1], bin = atob(b64), bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     ac.decodeAudioData(bytes.buffer, (buf) => { songBuf = buf; play(); }, () => { /* no music, game still works */ });
   }

@@ -102,7 +102,7 @@ bells, a mirrored hall, a spider tunnel, a zigzag climb, an updraft chimney, cro
   screen shake and a pink flash on a bump, the lost friend visibly runs home; "reduce motion" turns shake, flash and trembling off.
 - Every hazard (stalactite, spider, drop) glows pink and always moves a little; decor is toned down and never glows.
 - Sound:
-  - a calm CC0 music loop ("Calm Track" by pmiller, see CREDITS.md)
+  - a playful, mysterious music loop ("Loop: Lonely Witch" by HorrorPen, CC BY 3.0, see CREDITS.md)
   - the ping is a pastel chime with an echo tail
   - each friend has its own squeak when found
 

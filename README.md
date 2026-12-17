@@ -123,7 +123,7 @@ The scripts in `tools/` play the game with real key, mouse and touch input in a 
 
 - Design and art direction: **Angel (Gianne Angely)**
 - Art: made with Google Flow from Angel's direction, then cut out and put together by the scripts in `tools/`
-- Music: [Calm Track](https://opengameart.org/content/calm-track) (loop version) by pmiller, CC0
+- Music: [Loop: Lonely Witch](https://opengameart.org/content/loop-lonely-witch) by HorrorPen, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) (made quieter, loop points added)
 - Sound effects: made in code with Web Audio
 - Font: Gaegu (SIL Open Font License)
 - Engine: [Phaser](https://phaser.io) (MIT)
