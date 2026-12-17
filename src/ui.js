@@ -127,7 +127,7 @@
   SB.primaryTex = function (scene) {
     if (!scene.textures.exists("btn_primary")) {
       const src = scene.textures.get("btn").getSourceImage(), c = scene.textures.createCanvas("btn_primary", src.width, src.height), x = c.getContext();
-      x.filter = "hue-rotate(110deg) brightness(0.92)"; x.drawImage(src, 0, 0); c.refresh();
+      x.drawImage(SB.art.tone(src, "hue-rotate(110deg) brightness(0.92)"), 0, 0); c.refresh();
     }
     return "btn_primary";
   };

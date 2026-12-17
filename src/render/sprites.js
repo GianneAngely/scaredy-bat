@@ -72,7 +72,32 @@
     ctx.closePath();
   }
 
-  SB.art = { rng, canvas, blob };
+  // a picture with CSS filter functions (saturate, brightness, hue-rotate) worked into its pixels: Safari has no canvas
+  // `filter`, so there the buttons kept their old colour and the decor stayed as bright as a hazard. One copy is kept
+  // per picture and filter.
+  const tones = new WeakMap();
+  function tone(im, filter) {
+    const had = tones.get(im) || {};
+    if (had[filter]) return had[filter];
+    const c = document.createElement("canvas"); c.width = im.width; c.height = im.height;
+    const x = c.getContext("2d"); x.drawImage(im, 0, 0);
+    const px = x.getImageData(0, 0, c.width, c.height), d = px.data;
+    for (const [, fn, arg] of filter.matchAll(/([a-z-]+)\(([\d.]+)/g)) {
+      const v = Number(arg), t = (v * Math.PI) / 180, q = Math.cos(t), z = Math.sin(t);
+      const m = fn === "brightness" ? [v, 0, 0, 0, v, 0, 0, 0, v]
+        : fn === "saturate" ? [0.213 + 0.787 * v, 0.715 - 0.715 * v, 0.072 - 0.072 * v, 0.213 - 0.213 * v, 0.715 + 0.285 * v, 0.072 - 0.072 * v, 0.213 - 0.213 * v, 0.715 - 0.715 * v, 0.072 + 0.928 * v]
+        : [0.213 + q * 0.787 - z * 0.213, 0.715 - q * 0.715 - z * 0.715, 0.072 - q * 0.072 + z * 0.928, 0.213 - q * 0.213 + z * 0.143, 0.715 + q * 0.285 + z * 0.14, 0.072 - q * 0.072 - z * 0.283, 0.213 - q * 0.213 - z * 0.787, 0.715 - q * 0.715 + z * 0.715, 0.072 + q * 0.928 + z * 0.072];
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        d[i] = m[0] * r + m[1] * g + m[2] * b; d[i + 1] = m[3] * r + m[4] * g + m[5] * b; d[i + 2] = m[6] * r + m[7] * g + m[8] * b;
+      }
+    }
+    x.putImageData(px, 0, 0);
+    had[filter] = c; tones.set(im, had);
+    return c;
+  }
+
+  SB.art = { rng, canvas, blob, tone };
 
   // the soft light brush that erases the darkness (an effect, not art)
   SB.makeBrush = function (scene) {

@@ -25,7 +25,7 @@
   // Returns { res, chunks: [{ key, x, y }] } (x, y in world px); every texture here is shown at scale 1 / res.
   SB.caveRes = (L) => Math.min(2, Math.sqrt(12e6 / (L.w * L.h * SB.C.T * SB.C.T))); // canvas area stays under 12 Mpx (iOS limit 16.7)
   SB.drawCave = function (scene, key, L, seed = 1, area = 0) {
-    const { rng, canvas: texCanvas, blob } = SB.art;
+    const { rng, canvas: texCanvas, blob, tone } = SB.art;
     const T = SB.C.T, W = L.w * T, H = L.h * T, img = (k) => scene.textures.get(k).getSourceImage(), RES = SB.caveRes(L);
     // a Phaser canvas texture of w x h world px, drawn at RES
     const canvas = (sc, k, w, h) => { const o = texCanvas(sc, k, Math.ceil(w * RES), Math.ceil(h * RES)); o.ctx.setTransform(RES, 0, 0, RES, 0, 0); return o; };
@@ -192,9 +192,9 @@
     // a picture on its own canvas at RES, toned and mirrored, with room for `pad` world px round it
     const toned = (im, w, h, flip, filter, pad = 0) => {
       const o = document.createElement("canvas"); o.width = Math.ceil((w + pad * 2) * RES); o.height = Math.ceil((h + pad * 2) * RES);
-      const c = o.getContext("2d"); c.setTransform(RES, 0, 0, RES, pad * RES, pad * RES); c.filter = filter;
+      const c = o.getContext("2d"); c.setTransform(RES, 0, 0, RES, pad * RES, pad * RES);
       if (flip) { c.translate(w, 0); c.scale(-1, 1); }
-      c.drawImage(im, 0, 0, w, h); c.setTransform(1, 0, 0, 1, 0, 0); c.filter = "none";
+      c.drawImage(tone(im, filter), 0, 0, w, h); c.setTransform(1, 0, 0, 1, 0, 0);
       return c;
     };
     // rock in front of it: everything standing on the floor comes up from behind the ledge's outline
@@ -298,10 +298,9 @@
       const im = img("d_cobweb"), o = document.createElement("canvas"); o.width = Math.ceil(p.w * RES); o.height = Math.ceil(p.h * RES);
       const oc = o.getContext("2d"), x0 = Math.round(p.x0 * RES), y0 = Math.round(p.y0 * RES);
       decor.push({ k: "d_cobweb", x: x0 / RES, y: y0 / RES, w: o.width / RES, h: o.height / RES, flip: side < 0, corner: [p.X, p.Y] });
-      oc.filter = "saturate(0.7) brightness(0.9)";
       if (side < 0) { oc.translate(o.width, 0); oc.scale(-1, 1); }
-      oc.drawImage(im, 0, 0, o.width, o.height);
-      oc.setTransform(1, 0, 0, 1, 0, 0); oc.filter = "none"; oc.globalCompositeOperation = "destination-out";
+      oc.drawImage(tone(im, "saturate(0.7) brightness(0.9)"), 0, 0, o.width, o.height);
+      oc.setTransform(1, 0, 0, 1, 0, 0); oc.globalCompositeOperation = "destination-out";
       oc.drawImage(stoneC, -x0, -y0); // (the rock in front)
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(o, x0, y0); ctx.restore();
     };
