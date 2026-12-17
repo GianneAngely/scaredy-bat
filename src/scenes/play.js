@@ -137,7 +137,7 @@ const nestFront = (scene) => {
       cave.lip = cave.tuck = null; // (frees the full-size canvases)
       this.friendS = w.friends.map((f) => SB.fit(this.add.image(f.x, f.y + SB.C.F_HH, `f_${f.kind}`).setOrigin(0.5, 1).setDepth(5).setVisible(false)));
       this.friendBorn = w.friends.map(() => -9); // when each friend was found (for its happy bounce)
-      this.homeOrder = []; this.homeFrom = []; this.nudges = {}; // who came home in which order, and where each hopped in from
+      this.homeOrder = []; this.homeFrom = []; this.nudges = {}; this.wallT = []; // who came home in which order, and where each hopped in from
       this.bubbles = w.friends.map(() => this.add.text(0, 0, "?", { fontFamily: SB.FONT, fontSize: "30px", fontStyle: "700", color: "#fff3dc", stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(41).setVisible(false));
       this.flyS = w.fireflies.map((f) => SB.fit(this.add.image(f.x, f.y, "firefly").setDepth(26)));
       // a soft light behind Pip keeps the dark bat readable on the dark cave
@@ -739,7 +739,7 @@ const nestFront = (scene) => {
       home.forEach((i, j) => { const x = x0 + wid[j] / 2; slot[i] = [x, this.nestLip(x) + SB.ART[`f_${w.friends[i].kind}`].h * HK * 0.32]; x0 += wid[j] + gap; });
       w.friends.forEach((f, i) => {
         const s = this.friendS[i], gait = SB.KINDS[f.kind].gait;
-        const moving = f.state === "line" && (f.climbing || Math.hypot(f.vx || 0, f.vy || 0) > 12);
+        const moving = f.state === "line" && !(this.wallT[i] > 0.8) && (f.climbing || Math.hypot(f.vx || 0, f.vy || 0) > 12);
         let key = `f_${f.kind}`, flip = false;
         if (moving) {
           const vert = gait === "fly" && Math.abs(f.vy) > Math.abs(f.vx) * 1.2;
@@ -780,8 +780,10 @@ const nestFront = (scene) => {
           }
         }
         s.setAngle(ang);
-        const q = this.bubbles[i], waiting = f.state === "line" && f.wait && f.wait !== "wall";
-        q.setVisible(waiting).setPosition(f.x, f.y - 34 - Math.abs(Math.sin(now / 250)) * 6).setText(f.wait === "wet" ? "eek" : "?");
+        // (at a wall only after a moment, and only when Pip has gone on without it: a line that turns round touches walls too)
+        this.wallT[i] = f.state === "line" && f.wait === "wall" && Math.hypot(f.x - b.x, f.y - b.y) > 3 * T ? (this.wallT[i] || 0) + dt : 0;
+        const q = this.bubbles[i], waiting = f.state === "line" && f.wait && (f.wait !== "wall" || this.wallT[i] > 0.8);
+        q.setVisible(waiting).setPosition(s.x, s.y - SB.ART[`f_${f.kind}`].h - 16 - Math.abs(Math.sin(now / 250)) * 6).setText(f.wait === "wet" ? "eek" : "?");
       });
       this.mush.forEach((s, i) => s.setTexture(w.mushrooms[i].lit ? "mush_on" : "mush_off"));
       // (gems sit still in the rock; they only twinkle a little)
