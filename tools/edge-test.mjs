@@ -52,21 +52,21 @@ try {
   await size(390, 844, true);
   await go("go&level=4");
   const hd = await ev("const c=SB.game.canvas;return {w:c.width,css:c.getBoundingClientRect().width,D:SB.D}");
-  check("HD canvas on a 2x phone", hd.w === 780 && Math.round(hd.css) === 390, hd);
+  check("HD canvas on a 2x phone", hd.w === 1688 && Math.round(hd.css) === 390, hd);
 
-  // rotate in the middle of a level: HUD, buttons, darkness and camera follow the new size; Pip keeps flying
+  // rotate a tablet in the middle of a level (a phone always has the wide picture: tools/upright-test.mjs): HUD, buttons, darkness and camera follow the new size; Pip keeps flying
   await ev("localStorage.setItem('scaredybat.scheme','keys'); SB.play.restart(); await sleep(900); for(let i=0;i<40;i++) SB.play.w.step(1/60,{mx:1,flap:i%12==0}); return 1");
   const before = await ev("return {x:SB.play.w.bat.x|0}");
-  await size(844, 390, true); await sleep(700);
+  await size(960, 600, true); await sleep(700);
   await shot("rotate-landscape");
   const rot = await ev(`const s=SB.play,c=s.cameras.main,b=s.w.bat;const sx=(b.x-c.worldView.x)*c.zoom/SB.D,sy=(b.y-c.worldView.y)*c.zoom/SB.D;
     const hb=s.pauseBtn.getBounds(), up=s.input2.btnPos.up;
     return {vw:SB.vw(),vh:SB.vh(),sx:sx|0,sy:sy|0,dark:[s.dark.width,s.dark.height],need:[Math.ceil(SB.vw()/s.baseZoom),Math.ceil(SB.vh()/s.baseZoom)],pause:[hb.x|0,hb.y|0],up:up.map(Math.round),bx:b.x|0}`);
-  check("rotate mid-level: layout follows (Pip on screen, darkness covers, buttons inside)", rot.vw === 844 && rot.sx > 0 && rot.sx < 844 && rot.sy > 0 && rot.sy < 390 && rot.dark[0] >= rot.need[0] && rot.dark[1] >= rot.need[1] && rot.up[0] < 844 && rot.up[1] < 390 && rot.pause[0] === 16, { before, rot });
-  await size(390, 844, true); await sleep(700);
+  check("rotate mid-level: layout follows (Pip on screen, darkness covers, buttons inside)", rot.vw === 960 && rot.sx > 0 && rot.sx < 960 && rot.sy > 0 && rot.sy < 600 && rot.dark[0] >= rot.need[0] && rot.dark[1] >= rot.need[1] && rot.up[0] < 960 && rot.up[1] < 600 && rot.pause[0] === 16, { before, rot });
+  await size(600, 960, true); await sleep(700);
   await shot("rotate-back-portrait");
   const rot2 = await ev("const s=SB.play;return {vw:SB.vw(),up:s.input2.btnPos.up.map(Math.round),dark:[s.dark.width,s.dark.height]}");
-  check("rotate back to portrait", rot2.vw === 390 && rot2.up[0] < 390 && rot2.up[1] < 844, rot2);
+  check("rotate back to portrait", rot2.vw === 600 && rot2.up[0] < 600 && rot2.up[1] < 960, rot2);
 
   // the tab hides mid-level: the game pauses itself; coming back keeps the Pause card up and the world still
   await size(1280, 720); await go("go&level=2");
@@ -104,8 +104,8 @@ try {
   await ev("SB.prefs.reset(); return 1");
 
   // story panels: rotate during the story, the panel stays inside the screen
-  await size(390, 844, true); await go("story=area2");
-  await size(844, 390, true); await sleep(600);
+  await size(600, 960, true); await go("story=area2");
+  await size(960, 600, true); await sleep(600);
   const st = await ev("const s=SB.game.scene.getScene('Story'),b=s.img.getBounds();return {x0:b.x|0,y0:b.y|0,x1:b.right|0,y1:b.bottom|0,vw:SB.vw(),vh:SB.vh()}");
   check("story panel fits after rotation", st.x0 >= 0 && st.y0 >= 0 && st.x1 <= st.vw && st.y1 <= st.vh, st);
   await shot("story-rotated");

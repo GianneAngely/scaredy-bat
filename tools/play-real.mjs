@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 let [scheme = "keys", size = "1280x720", touchArg = "0", lv = "1-20", tmo = "150", shotDir = ""] = process.argv.slice(2);
-const [W, H] = size.split("x").map(Number), touch = touchArg === "1";
+let [W, H] = size.split("x").map(Number); const touch = touchArg === "1";
 const through = lv === "all";
 const levels = through ? Array.from({ length: 20 }, (_, i) => i + 1) : lv.includes("-") ? (([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))(lv.split("-").map(Number)) : lv.split(",").map(Number);
 const port = 9300 + Math.floor(Math.random() * 6000);
@@ -45,7 +45,9 @@ try {
   const CODES = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, " ": 32, Enter: 13 };
   const key = (k, type) => send("Input.dispatchKeyEvent", { type, key: k, code: k === " " ? "Space" : k, windowsVirtualKeyCode: CODES[k], nativeVirtualKeyCode: CODES[k] });
   const mouse = (type, x, y) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
-  const touches = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y, id]) => ({ x, y, id, radiusX: 8, radiusY: 8, force: 1 })) });
+  const upright = touch && H > W && W < 600; // the game lies on its side there (src/main.js): W, H and every place below are the game's
+  if (upright) [W, H] = [H, W];
+  const touches = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y, id]) => ({ x: upright ? H - y : x, y: upright ? x : y, id, radiusX: 8, radiusY: 8, force: 1 })) });
   let cur = [], lastA = [0, 0];
   const setT = async (pts) => { if (!pts.length) { if (cur.length) await touches("touchEnd", []); } else await touches(cur.length ? "touchMove" : "touchStart", pts); cur = pts; };
   const tap = async (x, y) => { if (touch) { await touches("touchStart", [[x, y, 9]]); await sleep(50); await touches("touchEnd", []); } else { await mouse("mousePressed", x, y); await sleep(50); await mouse("mouseReleased", x, y); } };

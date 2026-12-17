@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 const out = process.argv[2] || "report/final-1130/ui";
 const onlyScr = process.argv[3] ? process.argv[3].split(",") : null, onlySz = process.argv[4] ? process.argv[4].split(",") : null;
 mkdirSync(out, { recursive: true });
-const SIZES = { desk: [1280, 720, false], itch: [960, 600, false], big: [1440, 900, false], short: [1280, 620, false], phone: [390, 844, true], small: [360, 640, true], phoneL: [844, 390, true], tabP: [768, 1024, true], tabL: [1024, 768, true] };
+const SIZES = { desk: [1280, 720, false], itch: [960, 600, false], big: [1440, 900, false], short: [1280, 620, false], phone: [390, 844, true], small: [360, 640, true], phoneL: [844, 390, true], bar: [873, 312, true], tabP: [768, 1024, true], tabL: [1024, 768, true] };
 const STARS = `localStorage.setItem('scaredybat.v1','{"stars":{"0":3,"1":2,"2":3,"3":1},"gems":{"0":3,"1":2,"2":3,"3":1},"seen":{"intro":1}}');`;
 const SCREENS = {
   title: ["", ""],
@@ -60,7 +60,7 @@ const MEASURE = `(() => {
       if (dl > 1 || dr > 1) res.spacing.push(sc.scene.key + ':' + c.name + ' do not line up, left ' + r(dl) + ' right ' + r(dr));
       continue;
     }
-    if (c.kind === 'panel' && sc.head && Math.abs(sc.head.x - c.card.x) > 2) res.spacing.push(sc.scene.key + ': the heading is ' + r(sc.head.x - c.card.x) + ' px off the middle of its card');
+    if (c.kind === 'panel' && sc.head && !(sc.close && Math.abs(sc.close.y - sc.head.y) < 4) && Math.abs(sc.head.x - c.card.x) > 2) res.spacing.push(sc.scene.key + ': the heading is ' + r(sc.head.x - c.card.x) + ' px off the middle of its card');
     let box = c.box;
     if (c.kind === 'panel') { const cb = c.card.getBounds(); box = new Phaser.Geom.Rectangle(cb.x + c.pad, cb.y + c.pad, cb.width - 2 * c.pad, cb.height - 2 * c.pad); }
     const b = SB.bbox(c.items), l = b.x - box.x, rr = box.right - b.right, t = b.y - box.y, bo = box.bottom - b.bottom;

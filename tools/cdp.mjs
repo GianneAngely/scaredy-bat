@@ -26,7 +26,11 @@ export async function open({ width = 1280, height = 720, touch = false, dpr = 1 
     if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errors.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const upright = touch && height > width && width < 600; // the game lies on its side there (src/main.js): tests give places in the game
+  const send = (method, params = {}) => new Promise((r) => {
+    if (upright && params.touchPoints) params = { ...params, touchPoints: params.touchPoints.map((p) => ({ ...p, x: width - p.y, y: p.x })) };
+    const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params }));
+  });
   const ev = async (expr) => { const r = await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || "eval failed"); return r.result.result?.value; };
   await send("Runtime.enable");
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });

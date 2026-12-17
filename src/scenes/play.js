@@ -392,7 +392,8 @@ const nestFront = (scene) => {
       }
       // check rows: one width for all, so their stars line up in a column and their texts start together
       const cw = Math.max(...checks.map(([, t]) => t.width));
-      for (const [st, t] of checks) { st.setX(-cw / 2 - 8); t.setX(-cw / 2 + 14); st.parentContainer.setSize(cw + 50, 38); }
+      const placeChecks = (low) => { for (const [st, t] of checks) { const w = low ? t.width : cw; st.setX(-w / 2 - 8); t.setX(-w / 2 + 14); st.parentContainer.setSize(w + 50, 38); } };
+      const rows = checks.map(([st]) => st.parentContainer);
       // buttons: [label, fn, primary]; the primary one (teal) is the main action and what Enter picks, the others are cream
       const btns = buttons.map(([label, fn, primary]) => SB.button(this, label, () => { close(); fn(); }, { size: 30, minW: 150, primary, cream: !primary }).setDepth(202));
       const main = buttons.find((b) => b[2]) || buttons[0];
@@ -404,16 +405,19 @@ const nestFront = (scene) => {
         layout: () => {
           const W = SB.vw(), H = SB.vh(), u = SB.uiScale(W, H), G = SB.GAP;
           objs[0].setSize(W, H);
-          const items = objs.slice(1);
+          const items = objs.slice(1), low = H < 360 && rows.length; // (very low screens: the check rows stand side by side)
+          const lines = low ? items.filter((o) => !rows.includes(o) || o === rows[0]) : items;
           // text may shrink to 0.72 (26 px lines stay above 18 px); buttons never below 0.9 (finger size)
           // still too tall at the smallest text (phone landscape): the lines close up to G.xs, the buttons G.s
+          placeChecks(low);
           let gap = G.s;
           for (let s = Math.min(u, (W - 2 * SB.CARD_PAD - 2 * G.s) / 520), k = 0; k < 10; k++, s = Math.max(0.72, s * 0.9)) {
             s = Math.max(s, 0.72);
             for (const t of texts) t.setWordWrapWidth(Math.max(200, (W - 2 * SB.CARD_PAD - 2 * G.s) / s));
             items.forEach((o) => o.setScale(s));
             btns.forEach((b) => b.setScale(Math.max(s, 0.9)));
-            let y = SB.stack(items, W / 2, 0, items.map((o, i) => (i === items.length - 1 ? (gap < G.s ? G.s : G.m) : gap)));
+            let y = SB.stack(lines, W / 2, 0, lines.map((o, i) => (i === lines.length - 1 ? (gap < G.s ? G.s : G.m) : gap)));
+            if (low) SB.row(rows, W / 2, rows[0].y, G.s);
             const bw = btns.reduce((a, b) => a + SB.box(b).width, 0) + G.s * (btns.length - 1);
             if (bw <= W - 2 * SB.CARD_PAD - 2 * G.s) SB.row(btns, W / 2, y + SB.box(btns[0] || items[0]).height / 2);
             else SB.stack(btns, W / 2, y, G.s);

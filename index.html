@@ -7,11 +7,15 @@
 <link rel="stylesheet" href="assets/fonts/gaegu.css">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1f3a; touch-action: none; user-select: none; -webkit-user-select: none; }
-  #game { position: fixed; inset: 0; }
+  #game { position: fixed; inset: 0; background: #1c1f3a; }
+  /* a phone held upright gets the game on its side (same question as in src/main.js) */
+  @media (pointer: coarse) and (orientation: portrait) and (max-width: 599px) {
+    #lie, #loading { position: absolute !important; inset: 0 auto auto 100% !important; width: 100vh; height: 100vw; transform: rotate(90deg); transform-origin: 0 0; }
+  }
 </style>
 </head>
 <body>
-<div id="game"></div>
+<div id="game"><div id="lie"></div></div>
 <div id="loading" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#fff3dc;font:700 28px Gaegu,sans-serif;text-align:center;white-space:pre-line;pointer-events:none">loading…</div>
 <script type="game" src="lib/phaser.min.js"></script>
 <script type="game" src="src/prefs.js"></script>

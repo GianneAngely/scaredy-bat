@@ -66,9 +66,9 @@ Twenty caves in four areas, with a short picture story at the start, between the
 
 ## Phones too
 
-![Scaredy Bat on a phone: the story, a cave and the list of caves](docs/readme/phone.jpg)
+![Scaredy Bat on a phone held sideways: the story, two caves and the list of caves](docs/readme/phone.jpg)
 
-The game fits phones and tablets, upright or on their side.
+On a phone you play with the phone on its side. The game turns by itself, also when the phone's own auto-rotate is off. Tablets work both ways.
 
 ## Settings
 

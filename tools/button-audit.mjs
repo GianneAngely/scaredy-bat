@@ -15,7 +15,7 @@ const bat = () => t.ev(`[${S("Play")}.w.bat.x|0,${S("Play")}.w.bat.y|0]`);
 // a card takes taps and keys a moment after it opens, in game time (so a held key cannot skip it); a slow headless page
 // gets there later than the clock
 const cardReady = async () => { for (let i = 0; i < 50 && !(await t.ev(`${S("Play")}.input.keyboard.listenerCount("keydown")`)); i++) await sleep(100); };
-const startCard = async () => { await cardReady(); if (touch) await t.click(195, 400); else await t.key("Enter"); await sleep(700); };
+const startCard = async () => { await cardReady(); if (touch) await t.click(420, 195); else await t.key("Enter"); await sleep(700); };
 
 try {
   // ---- Title: every button first, on a fresh save ----
@@ -29,7 +29,7 @@ try {
   check("title Play on a fresh save starts the intro story", (await active()) === "Story" && await t.ev(`${S("Story")}.story`) === "intro");
   // Story: tap / key advance, Skip and Esc end it
   const k0 = await t.ev(`${S("Story")}.k`);
-  if (touch) await t.click(195, 300); else await t.click(640, 300);
+  if (touch) await t.click(300, 195); else await t.click(640, 300);
   await sleep(500);
   check("story: a tap / click shows the next page", await t.ev(`${S("Story")}.k`) === k0 + 1);
   await t.key("ArrowRight"); await sleep(500);
@@ -205,11 +205,11 @@ try {
   check("last cave's card: Again | The end | Levels, The end the primary in the middle", (await t.ev(`${S("Play")}.overlay.btns.map((b)=>b.label.text).join("|")`)) === "Again|The end|Levels" && await t.ev(`${S("Play")}.overlay.btns[1].bg.texture.key`) === "btn_primary");
   await t.press(`${S("Play")}.overlay.btns[1]`); await sleep(700);
   check("The end plays the ending story", (await active()) === "Story" && await t.ev(`${S("Story")}.story`) === "ending");
-  for (let i = 0; i < 8 && (await active()) === "Story"; i++) { if (touch) await t.click(195, 300); else await t.key("Enter"); await sleep(600); }
+  for (let i = 0; i < 8 && (await active()) === "Story"; i++) { if (touch) await t.click(300, 195); else await t.key("Enter"); await sleep(600); }
   check("after the ending story: the cave list", (await active()) === "Select", await active());
 
   check("no page errors", t.errors.length === 0, t.errors);
 } catch (e) { fails++; console.log("FAIL (crashed)", e.message, await t.scenes().catch(() => "")); }
 finally { await t.close(); }
-console.log(`${n - fails}/${n} passed${touch ? " (touch, 390x844)" : " (mouse + keys, 1280x720)"}`);
+console.log(`${n - fails}/${n} passed${touch ? " (touch, 390x844 upright, the game on its side)" : " (mouse + keys, 1280x720)"}`);
 process.exit(fails ? 1 : 0);

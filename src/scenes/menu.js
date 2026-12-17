@@ -27,6 +27,7 @@
       for (const t of this.title.list) { t.setOrigin(0, 0.5).setX(x); x += t.width * 0.86; }
       for (const t of this.title.list) t.x -= x / 2;
       this.title.setSize(x, 110);
+      this.ends = this.add.graphics();
       this.sub = txt(this, "a little bat who is scared of the dark", 30, "#fff3dc", false);
       this.play = SB.button(this, "Play", () => this.go(), { size: 42, minW: 220 });
       this.gear = SB.button(this, "Settings", () => { this.scene.pause(); this.scene.launch("Settings", { from: "Title" }); }, { size: 28, cream: true, minW: 110 });
@@ -95,6 +96,9 @@
       this.bg.setScale(s);
       const dh = ih * s, top = Math.min(0, Math.max(H - dh, H / 2 - ((a.keep[0] + a.keep[1]) / 2) * dh));
       this.bg.setPosition(W / 2, top);
+      // a very low screen is wider than the art: its two ends fade into the night
+      const gap = (W - iw * s) / 2, fade = Math.min(150, W * 0.16), n = SB.NIGHT, e = this.ends.clear();
+      if (gap > 1) e.fillGradientStyle(n, n, n, n, 1, 0, 1, 0).fillRect(gap - 1, 0, fade, H).fillGradientStyle(n, n, n, n, 0, 1, 0, 1).fillRect(W - gap - fade + 1, 0, fade, H);
       // title, subtitle and Play stack (G.xs, then G.m apart), centred in the band between the rings and the friends;
       // Settings sits G.s from the top and right edges
       const G = SB.GAP, b0 = top + a.band[0] * dh, b1 = top + a.band[1] * dh, band = b1 - b0;
@@ -310,15 +314,16 @@
 
     // Rows of label + controls on one grid: labels start at the card's left edge, and every control (slider or row of
     // equal buttons) starts and ends on the same two lines; the buttons at the bottom span the whole card.
-    // Narrow cards put the label above its controls. Short wide screens (phone landscape) get two columns G.l apart.
+    // Narrow cards put the label above its controls. Short screens (a phone lying down) have Done beside the title, so it is
+    // always in sight, and wide ones get two columns G.l apart.
     layout() {
       const W = SB.vw(), H = SB.vh(), G = SB.GAP;
       const big = SB.textK() > 1, u = Math.max(0.9, Math.min(SB.uiScale(W, H), (H - 2 * G.s - 2 * SB.CARD_PAD) / (big ? 630 : 560)));
-      const twoCol = H < 560 && W > 700, full = W - 2 * G.s - 2 * SB.CARD_PAD;
+      const short = H < 560, twoCol = short && W > 640, full = W - 2 * G.s - 2 * SB.CARD_PAD;
       const colW = twoCol ? Math.min(420 * u, (full - G.l) / 2) : Math.min(full, (big ? 670 : 570) * u);
-      const stacked = !twoCol && colW < 480, gap = stacked || twoCol ? G.xs : G.s;
-      const R = this.rowsDef, foot = [...this.extra, this.close];
-      [this.head, this.help, ...R.flatMap((r) => [r.t, ...r.ctl]), ...foot].forEach((o) => o.setScale(u));
+      const stacked = !twoCol && colW < 480, gap = stacked || twoCol ? G.xs : G.s, down = H < 400 ? G.xs : G.s; // (a phone's browser bar leaves little height)
+      const R = this.rowsDef, foot = short ? this.extra : [...this.extra, this.close];
+      [this.head, this.help, ...R.flatMap((r) => [r.t, ...r.ctl]), ...this.extra, this.close].forEach((o) => o.setScale(u));
       const rowH = Math.max(...R.flatMap((r) => r.ctl.map((c) => SB.box(c).height)));
       const labelW = stacked ? 0 : Math.max(...R.map((r) => r.t.displayWidth)) + G.m;
       // items of equal width filling the line from x to x + w
@@ -332,37 +337,27 @@
         if (stacked) y += r.t.displayHeight + G.xs / 2;
         y = fill(r.ctl, x + labelW, y, colW - labelW);
         if (r.help) {
-          const w = twoCol ? colW : colW - labelW, hx = x + colW - w / 2; // centred under its buttons (one line if it can)
+          const w = twoCol ? 2 * colW + G.l : colW - labelW; // under its buttons (one line if it can), or along the card
           const say = SB.SCHEME_LABEL[SB.defaultScheme()];
           this.help.setWordWrapWidth(0).setText(say);
           if (this.help.displayWidth > w) this.help.setText(say.replace(/([:,]) (?!.*, )/, "$1\n")); // else two lines, split at its comma
-          this.help.setWordWrapWidth(w / u).setPosition(hx, y + G.xs + this.help.displayHeight / 2);
+          this.help.setWordWrapWidth(w / u).setPosition(twoCol ? x + this.help.displayWidth / 2 : x + colW - w / 2, y + G.xs + this.help.displayHeight / 2);
           y += G.xs + this.help.displayHeight;
         }
-        return y + G.s;
+        return y + down;
       };
       // the bottom buttons: all in one line, else Done on a line of its own
       const footer = (x, y) => {
-        const oneLine = !twoCol && foot.every((b) => (b.label.width + 20) * u <= (colW - gap * (foot.length - 1)) / foot.length);
-        return oneLine ? fill(foot, x, y, colW) : fill([this.close], x, fill(this.extra, x, y, colW) + G.s, colW);
+        const oneLine = foot.every((b) => (b.label.width + 20) * u <= (colW - gap * (foot.length - 1)) / foot.length);
+        return oneLine || short ? fill(foot, x, y, colW) : fill([this.close], x, fill(this.extra, x, y, colW) + G.s, colW);
       };
-      this.head.setPosition(0, this.head.displayHeight / 2);
-      const top = this.head.displayHeight + (twoCol ? G.s : G.m);
-      if (twoCol) {
-        const x2 = colW + G.l;
-        let y = top;
-        for (const r of [R[0], R[1], R[3], R[4]]) y = row(r, 0, y);
-        const end = row(R[2], x2, top), two = y - G.s - 2 * rowH - G.s; // the bottom buttons sit on the last two rows' lines
-        footer(x2, Math.max(end, two));
-        this.head.setX(colW + G.l / 2);
-      } else {
-        let y = top;
-        for (const r of R) y = row(r, 0, y);
-        footer(0, y - G.s + G.m);
-        this.head.setX(colW / 2);
-      }
-      this.wrapCard([this.head, this.help, ...R.flatMap((r) => [r.t, ...r.ctl]), ...foot], twoCol ? G.s : G.m);
-      const cols = twoCol ? [[R[0], R[1], R[3], R[4]], [R[2]]] : [R];
+      const cardW = twoCol ? 2 * colW + G.l : colW, headH = short ? rowH : this.head.displayHeight, top = headH + (short ? down : G.m);
+      this.head.setPosition(short ? this.head.displayWidth / 2 : cardW / 2, headH / 2);
+      const cols = twoCol ? [[R[0], R[1], R[2]], [R[3], R[4]]] : [R]; // the bottom buttons sit on the third line of the second column
+      const ends = cols.map((c, i) => c.reduce((y, r) => row(r, i * (colW + G.l), y), top));
+      footer(cardW - colW, ends[cols.length - 1] + (short ? 0 : G.m - down));
+      if (short) fill([this.close], cardW - Math.min(colW / 2, 160 * u), 0, Math.min(colW / 2, 160 * u));
+      this.wrapCard([this.head, this.help, ...R.flatMap((r) => [r.t, ...r.ctl]), ...this.extra, this.close], short ? G.s : G.m);
       this.lines = cols.map((c) => ({ name: "controls", kind: "lines", rows: c.map((r) => r.ctl) }));
     }
 
@@ -533,6 +528,26 @@
       const tall = H > W * 1.3, textOnly = !this.keys[this.k];
       this.hint.setScale(u).setVisible(tall || W > 520);
       const hintH = tall ? this.hint.displayHeight + G.s : 0;
+      const n = this.keys.length, step = 16 * u + G.xs;
+      let dx = W / 2, dy = y; // the middle of the page dots
+      this.low = H < 500 && W > H * 1.5 && !textOnly;
+      if (this.low) {
+        // a phone lying down: the panel takes the full height. The words stand beside it with the dots under them, the hint
+        // and Skip on the line below; a panel without words is in the middle, its dots above the hint on the left
+        const words = !!this.cap.text, pic = H - 2 * G.s, x0 = side + pic + G.l, w = W - side - x0;
+        this.img.setScale(pic / this.img.height).setPosition(words ? side + pic / 2 : W / 2, H / 2);
+        this.cap.setVisible(words).setScale(1).setWordWrapWidth(Math.min(w, 480));
+        const left = words ? x0 : side;
+        this.hint.setVisible(!words || w > this.hint.displayWidth + kb.width + G.s).setPosition(left + this.hint.displayWidth / 2, y);
+        this.area = words ? new Phaser.Geom.Rectangle(x0, 0, w, H - bar) : new Phaser.Geom.Rectangle(0, 0, W, H);
+        if (words) {
+          const tall = this.cap.displayHeight + G.m + 16 * u;
+          dx = x0 + w / 2; dy = (H - bar + tall) / 2 - 8 * u;
+          this.cap.setPosition(dx, (H - bar - tall) / 2 + this.cap.displayHeight / 2);
+        } else { dx = side + (n * step - G.xs) / 2; dy = y - kb.height / 2 - G.s; }
+        this.pageDots(n, dx, dy, step, u);
+        return;
+      }
       // the caption: wraps to the screen, G.s under the panel (or centred alone on a text-only page)
       const cs = Math.max(0.8, Math.min(u, 1.1));
       this.cap.setScale(cs).setWordWrapWidth((Math.min(W - 2 * G.l, textOnly ? 720 : 1000)) / cs).setVisible(!!this.cap.text);
@@ -544,11 +559,15 @@
       SB.stack(col, W / 2, 0, G.s); SB.centerOn(col, W / 2, (H - bar) / 2);
       if (!tall) this.hint.setPosition(side + this.hint.displayWidth / 2, y);
       this.area = new Phaser.Geom.Rectangle(0, 0, W, H - bar);
-      const n = this.keys.length, g = this.dots.clear();
-      // page dots: plain circles (stars mean score in this game)
+      this.pageDots(n, dx, dy, step, u);
+    }
+
+    // page dots: plain circles (stars mean score in this game)
+    pageDots(n, dx, dy, step, u) {
+      const g = this.dots.clear();
       for (let i = 0; i < n; i++) {
-        const x = W / 2 + (i - (n - 1) / 2) * (16 * u + G.xs);
-        g.fillStyle(i <= this.k ? 0xf6c445 : 0x5d566e, 1).fillCircle(x, y, 8 * u).lineStyle(2, 0x1d1622, 1).strokeCircle(x, y, 8 * u);
+        const x = dx + (i - (n - 1) / 2) * step;
+        g.fillStyle(i <= this.k ? 0xf6c445 : 0x5d566e, 1).fillCircle(x, dy, 8 * u).lineStyle(2, 0x1d1622, 1).strokeCircle(x, dy, 8 * u);
       }
     }
   }
@@ -556,7 +575,7 @@
   Story.prototype.spacing = function () {
     return [
       { name: "skip", kind: "edges", parts: [[this.skip, "r"], [this.skip, "b"]] },
-      { name: "panel", kind: "area", box: this.area, items: [this.keys[this.k] ? this.img : null, this.cap.visible ? this.cap : null, this.hint.visible && SB.vh() > SB.vw() * 1.3 ? this.hint : null].filter(Boolean) },
+      { name: "panel", kind: "area", box: this.area, items: this.low ? [this.cap.visible ? { type: "", getBounds: () => { const b = this.cap.getBounds(); b.height += SB.GAP.m + 16 * SB.uiScale(SB.vw(), SB.vh()); return b; } } : this.img] : [this.keys[this.k] ? this.img : null, this.cap.visible ? this.cap : null, this.hint.visible && SB.vh() > SB.vw() * 1.3 ? this.hint : null].filter(Boolean) },
     ];
   };
 

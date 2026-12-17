@@ -17,7 +17,7 @@ const batScreen = () => t.ev(`(()=>{const s=${P},c=s.cameras.main,b=s.w.bat,k=c.
 try {
   await t.go(""); await t.clear(); await t.ev(`SB.saveScheme('${scheme}'); SB.save.setSeen('intro')`);
   await t.go("level=0"); await sleep(800);
-  if (touch) await t.click(195, 420); else await t.key("Enter");
+  if (touch) await t.click(420, 195); else await t.key("Enter");
   await sleep(900);
   check("the tutorial starts on cave 1", await step() === "fly", await step());
   await shot("1-fly");
@@ -26,7 +26,7 @@ try {
   // fly
   const fly = async (ms) => {
     if (scheme === "keys") { await t.keyDown("ArrowRight"); await sleep(ms); await t.keyUp("ArrowRight"); }
-    else if (scheme === "drag") { const [x, y] = await batScreen(); await t.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + 60, y, id: 1 }] }); for (let i = 1; i < ms / 70; i++) { await t.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: Math.min(380, x + 60 + 10 * i), y, id: 1 }] }); await sleep(70); } await t.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
+    else if (scheme === "drag") { const [x, y] = await batScreen(); await t.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + 60, y, id: 1 }] }); for (let i = 1; i < ms / 70; i++) { await t.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: Math.min(820, x + 60 + 10 * i), y, id: 1 }] }); await sleep(70); } await t.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); }
     else { const [x, y] = await batScreen(); await t.click(x + 150, y, 40); await sleep(ms); }
   };
   await fly(900);
@@ -66,7 +66,7 @@ try {
   await sleep(1500);
   await shot("8-clear");
   await t.go("level=0"); await sleep(800);
-  if (touch) await t.click(195, 420); else await t.key("Enter");
+  if (touch) await t.click(420, 195); else await t.key("Enter");
   await sleep(800);
   check("finished once: cave 1 plays without the tutorial next time", !(await t.ev(`!!${P}.tut`)));
   check("no page errors", t.errors.length === 0, t.errors);
