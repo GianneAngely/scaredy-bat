@@ -142,6 +142,8 @@ try {
   check("Settings Controls Keys", await t.ev("SB.defaultScheme()") === "keys");
   await t.press(`${S("Settings")}.rowsDef[3].ctl[1]`);
   check("Settings Motion Reduced", await t.ev("SB.prefs.get('motion')") === "reduced" && await t.ev("SB.calm()"));
+  if (!touch) { await t.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 }); await sleep(200); }
+  check("the chosen option stays yellow after the tap / when the mouse leaves", await t.ev(`${S("Settings")}.rowsDef[3].ctl.map((b)=>b.bg.tint).join()`) === `${0xffffff},${0xffd35c}`, await t.ev(`${S("Settings")}.rowsDef[3].ctl.map((b)=>b.bg.tint).join()`));
   await t.press(`${S("Settings")}.rowsDef[3].ctl[0]`);
   check("Settings Motion Full", await t.ev("SB.prefs.get('motion')") === "full");
   await t.press(`${S("Settings")}.rowsDef[4].ctl[1]`);

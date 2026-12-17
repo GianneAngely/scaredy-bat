@@ -300,7 +300,7 @@
     refresh() {
       for (const r of this.rowsDef) for (const b of r.ctl) if (b.cur) {
         const on = b.cur() === b.v;
-        b.bg.setTint(on ? 0xffd35c : 0xffffff); b.label.setColor(on ? INK : "#5d566e");
+        b.bg.setTint(b.base = on ? 0xffd35c : 0xffffff); b.label.setColor(on ? INK : "#5d566e");
       }
       this.help.setText(SB.SCHEME_LABEL[SB.defaultScheme()]);
     }
@@ -525,7 +525,7 @@
       const hintH = tall ? this.hint.displayHeight + G.s : 0;
       // the caption: wraps to the screen, G.s under the panel (or centred alone on a text-only page)
       const cs = Math.max(0.8, Math.min(u, 1.1));
-      this.cap.setScale(cs).setWordWrapWidth((Math.min(W - 2 * G.l, textOnly ? 720 : 900)) / cs).setVisible(!!this.cap.text);
+      this.cap.setScale(cs).setWordWrapWidth((Math.min(W - 2 * G.l, textOnly ? 720 : 1000)) / cs).setVisible(!!this.cap.text);
       const capH = this.cap.visible && !textOnly ? this.cap.displayHeight + G.s : 0;
       const s = Math.min((W - 2 * G.s) / this.img.width, (H - bar - 2 * G.s - hintH - capH) / this.img.height);
       this.img.setScale(s);

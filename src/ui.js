@@ -139,8 +139,9 @@
     const c = scene.add.container(0, 0, [bg, t]).setSize(w, h).setInteractive({ useHandCursor: true });
     c.bg = bg; c.label = t;
     c.on("pointerdown", (p, x, y, e) => { e?.stopPropagation(); SB.audio.init(); SB.audio.play("click"); fn(); });
-    c.on("pointerover", () => bg.setTint(0xfff3dc));
-    c.on("pointerout", () => bg.clearTint());
+    c.base = 0xffffff; // its colour at rest (the chosen option in Settings is yellow)
+    c.on("pointerover", () => c.base === 0xffffff && bg.setTint(0xfff3dc));
+    c.on("pointerout", () => bg.setTint(c.base));
     return c;
   };
 
