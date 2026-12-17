@@ -2,6 +2,8 @@
 
 A **cozy cave game about a little bat who is scared of the dark**. A storm blew Pip's five best friends into the caves. Pip cannot see them, but when he pings, his echo lights the cave for a moment. Find everyone, lead them home to the nest in a wobbly line, and take your time: there is no timer, no lives and no game over.
 
+**[▶ Play Scaredy Bat on itch.io](https://gianneangely.itch.io/scaredy-bat)**: free, right in your browser, on a computer or a phone. Android, Windows, macOS and Linux apps are on the same page.
+
 ![The title screen: Pip the bat with colourful echo rings over a cave, and his five friends next to a glowing nest](docs/readme/banner.jpg)
 
 <p align="center">
@@ -45,6 +47,11 @@ Pick one of three in Settings. The game starts with Keys on a computer and Drag 
 - **Dusty** the moth flies and glows, so Pip sees further
 
 A friend who cannot go on waits with a "?" until you find another way.
+
+| | |
+| --- | --- |
+| ![Moley digs through soft dirt and Ribbit hops over the gap](docs/readme/dig.gif) | ![Shelly slides through a puddle while the others wait](docs/readme/puddle.gif) |
+| ![Tiny climbs a web strand and Dusty glows next to a pink spider](docs/readme/web.gif) | ![All five friends follow Pip in a line](docs/readme/line.gif) |
 
 ## The caves
 
@@ -103,6 +110,7 @@ The scripts in `tools/` play the game with real key, mouse and touch input in a 
 ## Build
 
 - `sh tools/build-zip.sh` writes `dist/scaredy-bat-itch.zip`, the web version
+- `node tools/pageart.mjs` and `node tools/pagebg.mjs` film the pictures for the itch.io page in the real game
 - `sh native/build-all.sh` makes the Android, Windows, macOS and Linux apps from the same files. It needs Android Studio and a signing key of your own in `native/keystore.properties`
 
 ## What's inside

@@ -15,3 +15,5 @@ native/smoke/
 # raw art and test output
 /art/
 /report/
+# page films, made again by tools/pageart.mjs
+/docs/itch/page/*.gif
