@@ -431,6 +431,7 @@ const nestFront = (scene) => {
       ov.layout();
       const close = () => {
         if (this.overlay !== ov) return;
+        this.input2.quietUntil = this.time.now + 300; // the key or tap that closes a card does not also ping
         SB.audio.init(); SB.audio.music();
         [...objs, card, ...btns].forEach((o) => o.destroy());
         this.overlay = null;

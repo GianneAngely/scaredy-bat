@@ -70,6 +70,7 @@
 
     // batScreen: Pip's position on screen (CSS px); toWorld: screen point (CSS px) to a world point
     intent(batScreen, toWorld) {
+      if (this.scene.time.now < (this.quietUntil || 0)) this.pingQ = false;
       const k = this.k, B = this.btns, it = { mode: "steer", mx: 0, my: 0, ping: this.pingQ, steer: null, act: this.pingQ };
       this.pingQ = false;
       it.mx = (k.RIGHT.isDown || k.D.isDown || B.right !== null ? 1 : 0) - (k.LEFT.isDown || k.A.isDown || B.left !== null ? 1 : 0);
