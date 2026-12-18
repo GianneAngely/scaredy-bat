@@ -4,6 +4,7 @@
 #   dist/apk/ScaredyBat-android.apk   dist/win/ScaredyBat-win-x64.zip
 #   dist/mac/ScaredyBat-mac-universal.zip   dist/linux/ScaredyBat-linux-x86_64.AppImage
 # Usage: sh native/build-all.sh        (first run on a new machine: cd native && npm install)
+#        sh native/build-all.sh --swap (desktop only: new app.asar into the existing dist/ packages, no Electron download)
 set -eu
 NATIVE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$NATIVE")"
@@ -27,6 +28,7 @@ echo "staged www: $(du -sh "$W" | cut -f1)"
 
 cd "$NATIVE"
 [ -d node_modules ] || npm install --no-audit --no-fund
+if [ "${1:-}" = "--swap" ]; then node swap.mjs; exit 0; fi
 
 # --- 2. Android (Capacitor + Gradle, release signed with native/scaredybat.jks) ---
 [ -f keystore.properties ] || { echo "native/keystore.properties missing: cannot sign the APK"; exit 1; }

@@ -8,6 +8,7 @@
   "main": "main.cjs",
   "scripts": {
     "build": "sh build-all.sh",
+    "swap": "sh build-all.sh --swap",
     "desktop": "electron main.cjs"
   },
   "devDependencies": {
