@@ -507,7 +507,7 @@ const nestFront = (scene) => {
             if (this.levelIdx < 5 || !this.sniffed) { this.pop("sniff…?", e.x, e.y - 40, "#c9c2dc", 22); if (!this.tut) this.showHint(); } // (the tutorial strip already says to ping)
             this.sniffed = true; SB.audio.squeak(f.kind, 0.35); break;
           case "join": this.happy(e); this.iconPop(fi); if (this.levelIdx === 0 && !this.nestHinted && !this.tut) { this.nestHinted = true; this.showHint("now lead her home to the glowing nest"); } for (let k = 0; k < 3; k++) this.time.delayedCall(k * 120, () => this.pop("♥", e.x + (k - 1) * 16, e.y - 30, "#ff6fb5", 26)); break;
-          case "home": this.homeOrder.push(fi); this.homeFrom[fi] = [f.x, f.y + SB.C.F_HH, this.time.now]; this.happy(e); this.iconPop(fi); this.pop("home!", e.x, e.y - 40, "#3fc5b2"); this.nestGlow(2, 1.8); break;
+          case "home": this.homeOrder.push(fi); this.homeFrom[fi] = [f.x, f.y + SB.C.F_HH, this.time.now]; this.happy(e); this.iconPop(fi); this.homePop?.active && this.homePop.destroy(); this.homePop = this.pop("home!", e.x, e.y - 40, "#3fc5b2"); /* (one at a time: friends close together would stack them) */ this.nestGlow(2, 1.8); break;
           case "mushroom": this.happy(e); this.pop("bells ring again!", e.x, e.y - 70, "#f6c445", 22); this.fx(this.sparks, 12, e.x, e.y - 30); this.bellPop(); break;
           case "spider": if (w.t - this.eekT > 1) { this.eekT = w.t; this.pop("eek!", w.bat.x, w.bat.y - 34, "#ff6fb5"); SB.audio.squeak("pip"); this.scaredT = 0.8; } break;
           case "bump": this.bumped(e); break;
@@ -720,6 +720,7 @@ const nestFront = (scene) => {
       const t = this.worldObj(this.add.text(x, y, text, { fontFamily: SB.FONT, fontSize: `${Math.round(size * SB.textK())}px`, fontStyle: "700", color, stroke: INK, strokeThickness: 6 }).setOrigin(0.5).setDepth(40));
       t.setX(this.inView(t, x));
       this.tweens.add({ targets: t, y: y - 40, alpha: 0, duration: 1200, ease: "Cubic.easeOut", onComplete: () => t.destroy() });
+      return t;
     }
 
     draw(dt) {
