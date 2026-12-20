@@ -1,11 +1,10 @@
 // Play scene: one cave level. The sim runs at a fixed 60 Hz; this scene draws it, the darkness over it, the HUD
-// and all the feedback (dust, squash, sparkles, confetti, screen shake; less of it with "reduce motion").
+// and all the feedback (dust, squash, sparkles, the nest's glow, screen shake; less of it with "reduce motion").
 (function (root) {
   "use strict";
   const SB = root.SB = root.SB || {};
   const Q = new URLSearchParams(location.search);
   const DT = 1 / 60, PAD = 160; // PAD: darkness margin so a camera jump never shows an unlit edge
-  const RAINBOW = [0xf6c445, 0xf0705a, 0xff6fb5, 0x3fc5b2, 0x7cc86a];
   const SOUNDS = ["ping", "empty", "recharge", "wall", "join", "bump", "home", "mushroom", "shake", "crash", "spider", "douse", "splash", "firefly", "dig", "hop", "bridge", "gemseen", "secret"];
   const AREA_END = { 4: "area1", 9: "area2", 14: "area3", 19: "ending" };
   const DANGER = 0xff4f9a; // every hazard glows this pink; nothing else in the cave does
@@ -151,7 +150,7 @@ const nestFront = (scene) => {
       for (let i = 0; i < L.wind.length; i++) if (L.wind[i]) this.windCells.push(i);
       this.dust = this.add.particles(0, 0, "dot", { lifespan: 500, speed: { min: 20, max: 70 }, scale: { start: 0.5, end: 0 }, alpha: { start: 0.55, end: 0 }, tint: 0xd9cbb5, emitting: false }).setDepth(29);
       this.sparks = this.add.particles(0, 0, "dot", { lifespan: 700, speed: { min: 60, max: 180 }, scale: { start: 0.45, end: 0 }, alpha: { start: 1, end: 0 }, tint: [0xfff3dc, 0xbfeaff, 0xf6c445], blendMode: "ADD", emitting: false }).setDepth(42);
-      this.confetti = this.add.particles(0, 0, "chip", { lifespan: 1600, speed: { min: 140, max: 320 }, angle: { min: 225, max: 315 }, gravityY: 420, rotate: { min: 0, max: 360 }, scale: { start: 1.1, end: 0.7 }, tint: RAINBOW, emitting: false }).setDepth(43);
+      this.glowT = -9; this.glowLen = 1; // when the nest last glowed warmer (a friend got home), and for how long
 
       // darkness: a render texture covering the camera view, refilled and erased by lights every frame
       this.brush = this.make.image({ key: "brush", add: false });
@@ -508,7 +507,7 @@ const nestFront = (scene) => {
             if (this.levelIdx < 5 || !this.sniffed) { this.pop("sniff…?", e.x, e.y - 40, "#c9c2dc", 22); if (!this.tut) this.showHint(); } // (the tutorial strip already says to ping)
             this.sniffed = true; SB.audio.squeak(f.kind, 0.35); break;
           case "join": this.happy(e); this.iconPop(fi); if (this.levelIdx === 0 && !this.nestHinted && !this.tut) { this.nestHinted = true; this.showHint("now lead her home to the glowing nest"); } for (let k = 0; k < 3; k++) this.time.delayedCall(k * 120, () => this.pop("♥", e.x + (k - 1) * 16, e.y - 30, "#ff6fb5", 26)); break;
-          case "home": this.homeOrder.push(fi); this.homeFrom[fi] = [f.x, f.y + SB.C.F_HH, this.time.now]; this.happy(e); this.iconPop(fi); this.pop("home!", e.x, e.y - 40, "#3fc5b2"); this.fx(this.confetti, 24, w.L.nest.x, w.L.nest.y - T * 0.6); break;
+          case "home": this.homeOrder.push(fi); this.homeFrom[fi] = [f.x, f.y + SB.C.F_HH, this.time.now]; this.happy(e); this.iconPop(fi); this.pop("home!", e.x, e.y - 40, "#3fc5b2"); this.nestGlow(2, 1.8); break;
           case "mushroom": this.happy(e); this.pop("bells ring again!", e.x, e.y - 70, "#f6c445", 22); this.fx(this.sparks, 12, e.x, e.y - 30); this.bellPop(); break;
           case "spider": if (w.t - this.eekT > 1) { this.eekT = w.t; this.pop("eek!", w.bat.x, w.bat.y - 34, "#ff6fb5"); SB.audio.squeak("pip"); this.scaredT = 0.8; } break;
           case "bump": this.bumped(e); break;
@@ -530,7 +529,7 @@ const nestFront = (scene) => {
             this.tweens.add({ targets: this.bellIcon, angle: { from: -18, to: 18 }, duration: 70, yoyo: true, repeat: 3, onComplete: () => this.bellIcon.setAngle(0) });
             break;
           case "recharge": this.bellPop(); break;
-          case "clear": this.fx(this.confetti, 50, w.L.nest.x, w.L.nest.y - T); this.time.delayedCall(900, () => this.showClear(e.stars)); break;
+          case "clear": this.nestGlow(3, 2.6); this.time.delayedCall(900, () => this.showClear(e.stars)); break;
         }
       }
       this.refreshHud();
@@ -670,6 +669,24 @@ const nestFront = (scene) => {
       if (i >= 0) this.friendBorn[i] = this.time.now; // the same happy bounce as when found (draw() plays it)
     }
 
+    // someone is home: the nest's light swells warm and slow, then settles (drawn with the darkness), and a few fireflies
+    // (the cave's own firefly picture) drift up from behind whoever sits there, each its own way, and fade; reduce motion: the glow only
+    nestGlow(flies, secs) {
+      const n = this.w.L.nest, nb = this.nestBack, T = SB.C.T;
+      this.glowT = this.time.now; this.glowLen = secs * 1000;
+      if (SB.calm()) return;
+      for (let k = 0; k < flies; k++) {
+        const x0 = n.x + (Math.random() - 0.5) * nb.displayWidth * 0.6, y0 = n.y - T * 0.3, rise = 70 + Math.random() * 70;
+        const sway = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 14), ph = Math.random() * 6, dur = (1.9 + Math.random() * 1.3) * secs * 500; // ms
+        const f = this.worldObj(SB.fit(this.add.image(x0, y0, "firefly").setDepth(4.2).setAlpha(0)));
+        const s0 = f.scale * (0.6 + Math.random() * 0.2);
+        const p = { t: 0 };
+        this.tweens.add({ targets: p, t: 1, duration: dur, delay: k * 260 + Math.random() * 200, ease: "Sine.easeOut",
+          onUpdate: () => { const t = p.t; f.setPosition(x0 + Math.sin(ph + t * 3.2) * sway * t, y0 - rise * t).setScale(s0).setFlipX(Math.cos(ph + t * 3.2) * sway < 0).setAlpha(Math.min(1, t * 5) * (1 - Math.max(0, (t - 0.6) / 0.4)) * 0.9); },
+          onComplete: () => f.destroy() });
+      }
+    }
+
     crumbs(x, y) {
       for (let k = 0; k < 6; k++) {
         const c = this.worldObj(SB.fit(this.add.image(x, y, "crumb").setDepth(8).setAngle(k * 60)));
@@ -682,6 +699,15 @@ const nestFront = (scene) => {
         img.visible = false;
         this.crumbs(img.x + 44, img.y + 44);
       }
+    }
+
+    // a resting friend's rare small shift: in windows of its own length (3.1 s and up), about one in three has a 0.5 s
+    // lean of a few degrees and back, at a random moment inside it (the same every frame: a hash, not Math.random)
+    shuffle(i, now) {
+      const len = 3100 + i * 830, n = Math.floor(now / len), h = (k) => { const v = Math.sin(n * 12.9898 + i * 78.233 + k) * 43758.5453; return v - Math.floor(v); };
+      if (h(0) > 0.34) return 0;
+      const t = (now - n * len - h(1) * (len - 600)) / 500;
+      return t > 0 && t < 1 ? Math.sin(t * Math.PI) * (2.5 + h(2) * 2.5) * (h(3) < 0.5 ? 1 : -1) : 0;
     }
 
     // x moved in from the screen's sides as far as a text needs, so its ends are never cut off
@@ -707,15 +733,17 @@ const nestFront = (scene) => {
       // that way (3/4 art facing right, mirrored for left); hovering he faces the viewer
       const speed = Math.hypot(b.vx, b.vy), side = Math.abs(b.vx) > 60;
       const scared = this.scaredT > 0; // (a spider, a bump, no bells left) - otherwise he keeps flapping
-      const beat = Math.floor(now / (speed > 60 ? 75 : 130)) % 4;
+      const inBowl = this.bat.depth <= 5 && speed < 60; // (last frame's depth: he sits in the nest's bowl)
+      // (in the bowl he rests: wings still, only now and then one shake of them)
+      const beat = inBowl && !this.shuffle(7, now) ? 1 : Math.floor(now / (speed > 60 ? 75 : inBowl ? 90 : 130)) % 4;
       const frame = (side ? ["pip_side_up", "pip_side_mid", "pip_side_down", "pip_side_mid"] : ["pip_up", "pip_mid", "pip_down", "pip_mid"])[calm ? 1 : beat];
       const tex = this.pingT > 0 ? "pip_ping" : this.happyT > 0 ? "pip_happy" : scared ? "pip_scared" : frame;
       if (this.bat.texture.key !== tex) this.bat.setTexture(tex);
       SB.fit(this.bat, tex);
       this.bat.setScale(this.bat.scaleX * this.sq.x, this.bat.scaleY * this.sq.y);
-      const shake = calm ? 0 : scared ? 2 : lit ? 0 : 0.8, bob = calm ? 0 : Math.sin(now / 260) * 2.5;
+      const shake = calm ? 0 : scared ? 2 : lit ? 0 : 0.8, bob = calm || inBowl ? 0 : Math.sin(now / 260) * 2.5;
       this.bat.setPosition(b.x + (Math.random() - 0.5) * shake, b.y + bob + (Math.random() - 0.5) * shake);
-      this.bat.setRotation(this.happyT > 0 && !calm ? Math.sin(now / 45) * 0.16 : Phaser.Math.Clamp(b.vx / 1600, -0.15, 0.15));
+      this.bat.setRotation(this.happyT > 0 && !calm && !inBowl ? Math.sin(now / 45) * 0.16 : Phaser.Math.Clamp(b.vx / 1600, -0.15, 0.15));
       this.bat.setFlipX(tex.startsWith("pip_side") && b.face < 0);
       // over the nest's bowl and below its top he is in the bowl: behind its front rim and behind the friends there (a
       // cuddle); anywhere else in front
@@ -759,7 +787,7 @@ const nestFront = (scene) => {
         if (s.texture.key !== key) s.setTexture(key);
         s.setFlipX(flip);
         // never statues: standing friends breathe (a slow squash) and look around (a small sway), do a happy bounce
-        // right after they are found, hop now and then while they wait in the line, and cheer at the nest
+        // right after they are found, and hop now and then while they wait in the line (at the nest they rest)
         let dy = 0, sx = 1, sy = 1, ang = 0;
         const ph = now / 1000 + i * 1.37, sinceFound = (now - this.friendBorn[i]) / 1000;
         if (!calm && !moving) { sy = 1 + Math.sin(ph * 3.4) * 0.035; sx = 1 - Math.sin(ph * 3.4) * 0.025; ang = Math.sin(ph * 0.9) * 3; }
@@ -770,10 +798,15 @@ const nestFront = (scene) => {
         if (f.wait === "wet" && !calm) ang = Math.sin(now / 30) * 4;
         const k = SB.ART[`f_${f.kind}`].h / s.height;
         if (f.state === "home" && slot[i]) {
-          // hops into its spot in the bowl (an arc from where it came home), then cheers now and then
+          // hops into its spot in the bowl (an arc from where it came home), sinks into the straw, then rests: it only
+          // breathes (slow, faint, each at its own pace) and now and then shifts a little, at its own odd moments
           const [tx, ty] = slot[i], [fx, fy, t0] = this.homeFrom[i] || [tx, ty, 0], e = calm ? 1 : Math.min(1, (now - t0) / 450);
-          const cheer = calm ? 0 : -Math.max(0, Math.sin(ph * 2.6)) * 5;
-          const x = fx + (tx - fx) * e, y = fy + (ty - fy) * e - Math.sin(e * Math.PI) * 60 + (e === 1 ? cheer : 0);
+          const x = fx + (tx - fx) * e, y = fy + (ty - fy) * e - Math.sin(e * Math.PI) * 60;
+          if (!calm && e === 1) {
+            const rest = (now - t0 - 450) / 1000, settle = rest < 0.5 ? Math.sin((rest / 0.5) * Math.PI) * (1 - rest / 0.5) : 0;
+            sy = 1 + Math.sin(rest * (1.5 + i * 0.27) + i) * 0.012 - settle * 0.07; sx = 1 + settle * 0.05;
+            ang = this.shuffle(i, now) * (i % 2 ? 1 : -1);
+          } else if (!calm) { sx = sy = 1; ang = 0; }
           s.setPosition(x, y).setScale(k * HK * sx, k * HK * sy);
           // in front of the nest (and around its straw) while hopping up, then between its back and its front rim
           s.setDepth(e < 0.5 ? 25 : 4.3);
@@ -844,6 +877,8 @@ const nestFront = (scene) => {
           if (k > 0.01) stamp((i % L.w + 0.5) * T, (Math.floor(i / L.w) + 0.5) * T, T * 0.7, k * 0.32);
         }
         for (const l of lights) stamp(l.x, l.y, l.r, l.a);
+        const gt = (now - this.glowT) / this.glowLen; // the nest's warm swell: up quickly, down slowly
+        if (gt > 0 && gt < 1) { const k = gt < 0.25 ? Math.sin((gt / 0.25) * Math.PI / 2) : 1 - (gt - 0.25) / 0.75; stamp(w.L.nest.x, w.L.nest.y - T * 0.5, 150 * Math.max(1, w.L.nest.k || 1) * (1 + 0.35 * k * k), 0.6 * k * k); }
         for (const br2 of w.bridges) if (br2.lit) stamp(br2.x, br2.y, 70, 0.55);
       }
       // echo rings: three soft rings roll slowly out from where Pip pinged, each a gentle wave (the radius ripples

@@ -55,7 +55,7 @@ const CH = {
   "4-puddle": { area: 1, secs: 5.5, friends: { 1: "ribbit", 3: "shelly" }, map: hid([
     "################",
     "####........####",
-    "###....d......##",
+    "###...........##",
     "##............##",
     "#..............#",
     "#1.3..wwww.....#",
@@ -96,7 +96,7 @@ const CH = {
     "################",
     "################"],
     words: [H1(460, 84, "Everyone's home.", "center")],
-    js: `A.home(); A.fly([0,7.5,2.9]); P.happyT=99; A.at(.5,()=>{A.ping(); P.fx(P.confetti,40,w.L.nest.x,w.L.nest.y-48);});` },
+    js: `A.home(); A.fly([0,7.5,2.9]); P.happyT=99; A.at(.5,()=>{A.ping(); P.nestGlow(5,2.6);});` },
 };
 
 const boot = (c, i) => `(async()=>{

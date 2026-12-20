@@ -107,11 +107,9 @@
     g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.55, "rgba(255,255,255,.9)"); g.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
     t.refresh();
-    // particle shapes for dust, sparkles and confetti (effects, not art)
+    // particle shape for dust and sparkles (an effect, not art)
     const dot = scene.textures.createCanvas("dot", 16, 16), dc = dot.getContext();
     dc.fillStyle = "#fff"; dc.beginPath(); dc.arc(8, 8, 7, 0, Math.PI * 2); dc.fill(); dot.refresh();
-    const chip = scene.textures.createCanvas("chip", 10, 6), cc = chip.getContext();
-    cc.fillStyle = "#fff"; cc.fillRect(0, 0, 10, 6); chip.refresh();
   };
 
   SB.has = (scene, key) => scene.textures.exists(key) && key !== "__MISSING";
