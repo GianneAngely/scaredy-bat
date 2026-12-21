@@ -11,7 +11,7 @@
   const INK = "#1d1622";
   // a stalactite's picture starts this far above its ceiling tile's edge: the root is hidden in the rock, its tip is
   // 42 px below the edge (the sim's hit box ends at 38)
-  const STAL_UP = 20;
+  const STAL_UP = 20, DRIP_UP = 8; // (how far stalactites and drip points start inside the ceiling)
   // how far walkers sink back onto the ground's ink line after being lifted clear of it, and how far above the floor
   // tile's edge feet are in a puddle (its picture reaches from 17 to 1 px above that edge)
   const FEET = 10, WET_FEET = -10;
@@ -131,7 +131,15 @@ const nestFront = (scene) => {
       this.stalS.forEach((o, i) => lipAt(cave.lip(`cave_stal${i}`, o.x - 26, o.y - 10, 52, 50), 6.1));
       this.threadG = this.add.graphics().setDepth(6);
       this.spiderS = w.spiders.map((s) => glow(SB.fit(this.add.image(s.x, s.y, "spider").setDepth(7))));
-      this.dripS = L.drips.map((d) => glow(SB.fit(this.add.image(d.x, d.y0 + 2, "drop").setOrigin(0.5, 0.2).setDepth(6))));
+      // drips: a small wet rock point grows out of the ceiling (from behind its edge, like a stalactite) and a drop of
+      // water slowly swells at its tip, then lets go. Only the falling drop glows pink (the hazard), and only faintly
+      const tipKey = SB.has(this, `drip_tip${def.area}`) ? `drip_tip${def.area}` : "drip_tip1";
+      this.dripTipS = L.drips.map((d, i) => {
+        const o = SB.fit(this.add.image(d.x, d.y0 - DRIP_UP, tipKey).setOrigin(0.5, 0).setDepth(6).setTint(0x8fa9a8), tipKey);
+        lipAt(cave.lip(`cave_drip${i}`, o.x - 20, o.y - 8, 40, 34), 6.1);
+        return o;
+      });
+      this.dripS = L.drips.map((d) => SB.fit(this.add.image(d.x, d.y0 + SB.C.DRIP_TIP - 7, "drop").setOrigin(0.5, 0.1).setDepth(6)));
       this.dropS = [];
       // gems grow out of the rock (see snapGems in world.js): base on the surface, pointing away from it; a faint glow
       this.gemS = w.gems.map((g, i) => { const n = [[0, 1], [-1, 0], [0, -1], [1, 0]][g.dir], x = g.bx + n[0] * 3, y = g.by + n[1] * 3, src = this.textures.get("d_crystal").getSourceImage();
@@ -850,10 +858,16 @@ const nestFront = (scene) => {
         this.spiderS[i].setPosition(s.x, s.y).setAngle(Math.sin(now / 300 + i) * 6);
         tg.lineBetween(s.x, s.top - 6, s.x, s.y - 10);
       });
-      this.dripS.forEach((d, i) => d.setScale(SB.fit(d).scaleX * (1 + Math.sin(now / 260 + i) * 0.08)));
+      // the drop at each tip swells slowly through the whole wait, stretches a little just before it lets go, and starts
+      // small again (the sim decides when it falls: dripNext)
+      this.dripS.forEach((d, i) => {
+        const p = Phaser.Math.Clamp(1 - (w.dripNext[i] - w.t) / SB.C.DRIP_EVERY, 0, 1), k = SB.fit(d).scaleX;
+        const s = 0.2 + 0.8 * Math.pow(p, 1.6), neck = p > 0.88 ? (p - 0.88) / 0.12 : 0;
+        d.setScale(k * s * (1 - neck * 0.08), k * s * (1 + neck * 0.16));
+      });
       while (this.dropS.length < w.drops.length) {
-        const d = SB.fit(this.add.image(0, 0, "drop").setDepth(8));
-        d.preFX?.addGlow(DANGER, 3, 0, false, 0.1, 6);
+        const d = SB.fit(this.add.image(0, 0, "drop_fall").setDepth(8));
+        d.preFX?.setPadding(8); d.preFX?.addGlow(DANGER, 1.2, 0, false, 0.1, 4);
         this.dropS.push(this.worldObj(d));
       }
       this.dropS.forEach((d, i) => { const o = w.drops[i]; d.setVisible(!!o); if (o) d.setPosition(o.x, o.y); });

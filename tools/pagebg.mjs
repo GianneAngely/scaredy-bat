@@ -20,9 +20,10 @@ await t.go(""); await sleep(2600);
 await t.ev(`(()=>{const s=SB.game.scene.getScene("Title");s.play.setVisible(false);s.gear.setVisible(false);s.sub.setVisible(false);s.tweens.killAll();s.title.setScale(s.title.scale*1.75);s.title.y+=34;SB.game.loop.sleep();SB.game.step(28900,16);s.update(28900);SB.game.step=()=>{};})();${cover([edge("bottom", 60), edge("top", 90), edge("right", 90), edge("left", 90)].join(","))}`);
 await sleep(900); await shot(t, join(TMP, "banner.png")); jpg(join(TMP, "banner.png"), join(OUT, "banner.jpg"), 2); await t.close();
 
-// behind "Run game": a lit cave, dimmed (without its glowing drips: on the page they read as stray dots on the rock edge)
+// behind "Run game": a lit cave, dimmed
 t = await open({ width: 960, height: 600 }); // (itch shows it at its own size)
-await t.go("go&light&level=5"); await t.ev(`SB.play.ui.setVisible(false);{const P=SB.play;P.w.L.drips.length=0;P.w.drops.length=0;P.dripS.forEach(d=>d.setVisible(false));}${cover([`linear-gradient(${PAGE}99,${PAGE}99)`, edge("bottom", 50), edge("top", 50), edge("right", 50), edge("left", 50)].join(","))}`);
+await t.go("go&light&level=5"); await t.ev(`new Promise(r=>{const k=setInterval(()=>{const w=SB.play.w;if(w&&w.dripNext.length&&1-(w.dripNext[0]-w.t)/SB.C.DRIP_EVERY>0.8){clearInterval(k);SB.play.children.list.forEach(o=>o.type==="Text"&&o.setVisible(false));setTimeout(r,90);}},16);})`); // (a full drop about to let go, no cave name)
+await t.ev(`SB.game.loop.sleep();SB.play.ui.setVisible(false);${cover([`linear-gradient(${PAGE}99,${PAGE}99)`, edge("bottom", 50), edge("top", 50), edge("right", 50), edge("left", 50)].join(","))}`);
 await sleep(500); await shot(t, join(TMP, "embed.png")); jpg(join(TMP, "embed.png"), join(OUT, "embed.jpg")); await t.close();
 if (process.argv[2] === "nobg") process.exit();
 
