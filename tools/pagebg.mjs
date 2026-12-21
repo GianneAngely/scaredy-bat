@@ -22,8 +22,8 @@ await sleep(900); await shot(t, join(TMP, "banner.png")); jpg(join(TMP, "banner.
 
 // behind "Run game": a lit cave, dimmed
 t = await open({ width: 960, height: 600 }); // (itch shows it at its own size)
-await t.go("go&light&level=5"); await t.ev(`new Promise(r=>{const k=setInterval(()=>{const w=SB.play.w;if(w&&w.dripNext.length&&1-(w.dripNext[0]-w.t)/SB.C.DRIP_EVERY>0.8){clearInterval(k);SB.play.children.list.forEach(o=>o.type==="Text"&&o.setVisible(false));setTimeout(r,90);}},16);})`); // (a full drop about to let go, no cave name)
-await t.ev(`SB.game.loop.sleep();SB.play.ui.setVisible(false);${cover([`linear-gradient(${PAGE}99,${PAGE}99)`, edge("bottom", 50), edge("top", 50), edge("right", 50), edge("left", 50)].join(","))}`);
+await t.go("go&light&level=5"); await t.ev(`new Promise(r=>{const k=setInterval(()=>{const w=SB.play.w;if(w&&w.dripNext.length&&1-(w.dripNext[0]-w.t)/SB.C.DRIP_EVERY>0.8){clearInterval(k);SB.play.ui.setVisible(false);SB.play.children.list.forEach(o=>o.type==="Text"&&o.setVisible(false));setTimeout(r,90);}},16);})`); // (a full drop about to let go, no cave name)
+await t.ev(`SB.game.loop.sleep();${cover([`linear-gradient(${PAGE}99,${PAGE}99)`, edge("bottom", 50), edge("top", 50), edge("right", 50), edge("left", 50)].join(","))}`);
 await sleep(500); await shot(t, join(TMP, "embed.png")); jpg(join(TMP, "embed.png"), join(OUT, "embed.jpg")); await t.close();
 if (process.argv[2] === "nobg") process.exit();
 
