@@ -21,7 +21,8 @@
     f_dusty_side_1: { h: 46 }, f_dusty_side_2: { h: 46 }, f_dusty_side_3: { h: 46 }, f_dusty_front_1: { h: 46 }, f_dusty_front_2: { h: 46 }, f_dusty_front_3: { h: 46 }, f_dusty_back_1: { h: 46 }, f_dusty_back_2: { h: 46 }, f_dusty_back_3: { h: 46 },
     // props and hazards
     nest: { w: 150 }, mush_off: { h: 56 }, mush_on: { h: 56 }, stal: { h: 46 }, spider: { h: 40 },
-    drop: { h: 12 }, drop_fall: { h: 17 }, drip_tip1: { h: 30 }, drip_tip3: { h: 30 }, firefly: { h: 22 }, bridge_off: { w: 100 }, bridge_on: { w: 100 }, dirt: { w: 50 },
+    drip_0: { w: 40 }, drip_1: { w: 40 }, drip_2: { w: 40 }, drip_3: { w: 40 }, drip_fall: { h: 18 },
+    drip3_0: { w: 40 }, drip3_1: { w: 40 }, drip3_2: { w: 40 }, drip3_3: { w: 40 }, drip3_fall: { h: 18 }, firefly: { h: 22 }, bridge_off: { w: 100 }, bridge_on: { w: 100 }, dirt: { w: 50 },
     puddle: { w: 96 }, web: { w: 30 }, crumb: { h: 14 },
     // HUD and menus
     bell_on: { h: 40 }, bell_off: { h: 40 }, star_on: { h: 40 }, star_off: { h: 40 },

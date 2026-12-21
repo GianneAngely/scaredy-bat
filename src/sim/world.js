@@ -14,7 +14,7 @@
     NEST_CALL: 240, NEST_HW: 58, NEST_H: 46, NEST_BOWL: 40, NEST_FLOOR: 12, CAP_TOP: 7, CAP_BOT: 21, BAT_FEET: 6, GEM_SINK: 10, GEM_H: 40, MUSH_R: 75, INVULN: 1.2,
     STAL_SHAKE: 0.55, STAL_REACH: 7, STAL_REGROW: 7,
     SPIDER_R: 16, SPIDER_SPEED: 1.5,
-    DRIP_EVERY: 2.4, DOUSE: 2.5, DRIP_TIP: 28, // (a drop lets go below the little rock point it forms on)
+    DRIP_EVERY: 2.4, DOUSE: 2.5, DRIP_TIP: 32, // (a drop lets go where the hanging drop's bulb is, below the ceiling)
     WIND: 520, GUST_ON: 2.2, GUST_OFF: 1.4,
     FIREFLY_LIGHT: 45,
     MOTH_LIGHT: 80, DIG: 0.35, CLIMB: 120,
