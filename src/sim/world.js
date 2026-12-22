@@ -391,6 +391,7 @@
 
     // a drop on Pip's head puts the light out early: active pings fade fast and his own glow dims
     douse() {
+      if (this.done) return;
       this.bat.doused = C.DOUSE;
       const end = C.PING_GROW + C.PING_FADE;
       for (const p of this.pings) p.t0 = Math.min(p.t0, this.t - end + 0.25);

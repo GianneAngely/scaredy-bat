@@ -127,7 +127,8 @@ test("the last friend home does not freeze a ping: it rolls out and fades, and n
   assert.ok(w.done && w.pings.length === 1, "cleared while the ping is out");
   const r0 = w.pingRadius(w.pings[0]), stars = w.stars, s = w.spiders[0];
   for (let i = 0; i < 20; i++) w.step(DT, { ping: true });
-  assert.ok(w.pings.length === 1 && w.pingRadius(w.pings[0]) > r0 + 200, "the ring grows, and no new ping starts");
+  w.douse();
+  assert.ok(w.pings.length === 1 && w.t - w.pings[0].t0 < 0.5 && w.pingRadius(w.pings[0]) > r0 + 200, "the ring grows, and no new ping starts");
   for (let i = 0; i < 120; i++) { Object.assign(w.bat, { x: s.x, y: s.y }); w.step(DT, {}); }
   assert.strictEqual(w.pings.length, 0, "and is gone after its time");
   assert.deepStrictEqual([w.bumps, w.stars, w.line().length], [0, stars, 0], "a spider does not bump him any more");
