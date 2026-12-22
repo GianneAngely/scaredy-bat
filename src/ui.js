@@ -133,7 +133,7 @@
   };
   SB.button = function (scene, label, fn, opts = {}) {
     const size = Math.round((opts.size || 30) * SB.textK());
-    const t = scene.add.text(0, -size * 0.06, label, { fontFamily: SB.FONT, fontSize: `${size}px`, fontStyle: "700", color: "#1d1622" }).setOrigin(0.5);
+    const t = scene.add.text(0, size * 0.06, label, { fontFamily: SB.FONT, fontSize: `${size}px`, fontStyle: "700", color: "#1d1622" }).setOrigin(0.5);
     const w = Math.max(opts.minW || 0, t.width + size * 1.5), h = Math.max(size * 1.75, 50); // 50: a finger-sized target
     const bg = SB.slice(scene, opts.primary ? SB.primaryTex(scene) : opts.cream ? "btn_cream" : "btn", w, h);
     const c = scene.add.container(0, 0, [bg, t]).setSize(w, h).setInteractive({ useHandCursor: true });
