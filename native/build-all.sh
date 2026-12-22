@@ -5,6 +5,8 @@
 #   dist/mac/ScaredyBat-mac-universal.zip   dist/linux/ScaredyBat-linux-x86_64.AppImage
 # Usage: sh native/build-all.sh        (first run on a new machine: cd native && npm install)
 #        sh native/build-all.sh --swap (desktop only: new app.asar into the existing dist/ packages, no Electron download)
+#        sh native/build-all.sh --android (the APK only, gradle offline)
+# Before an update: raise "version" in native/package.json, and versionCode + versionName in native/android/app/build.gradle.
 set -eu
 NATIVE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$NATIVE")"
@@ -35,9 +37,10 @@ if [ "${1:-}" = "--swap" ]; then node swap.mjs; exit 0; fi
 if [ -z "${JAVA_HOME:-}" ]; then export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"; fi
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 npx cap sync android
-(cd android && ./gradlew --console=plain -q assembleRelease && ./gradlew -q --stop)
+(cd android && ./gradlew --console=plain -q --no-daemon ${1:+--offline} assembleRelease)
 mkdir -p "$ROOT/dist/apk"
 cp android/app/build/outputs/apk/release/app-release.apk "$ROOT/dist/apk/ScaredyBat-android.apk"
+if [ "${1:-}" = "--android" ]; then exit 0; fi
 
 # --- 3. Desktop (Electron): macOS universal zip, Windows x64 zip, Linux x64 AppImage ---
 rm -rf release

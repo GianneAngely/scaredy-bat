@@ -9,6 +9,7 @@
   "scripts": {
     "build": "sh build-all.sh",
     "swap": "sh build-all.sh --swap",
+    "apk": "sh build-all.sh --android",
     "desktop": "electron main.cjs"
   },
   "devDependencies": {
