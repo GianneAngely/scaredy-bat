@@ -1,5 +1,5 @@
 // Desktop apps without downloading Electron: puts a fresh app.asar (main.cjs, package.json, icon.png, the staged www/)
-// into the existing packages in ../dist and rewrites them in place, same names:
+// into the existing packages in ../dist and rewrites them in place, same names, with the version number of package.json:
 //   dist/mac/ScaredyBat-mac-universal.zip   dist/win/ScaredyBat-win-x64.zip   dist/linux/ScaredyBat-linux-x86_64.AppImage
 // Usage: npm run swap   (= sh build-all.sh --swap: stages www/, then runs this)
 // Needs macOS (ditto, codesign, PlistBuddy), zip, and unsquashfs + mksquashfs (brew install squashfs).
@@ -20,8 +20,9 @@ const LINUX = path.join(DIST, 'linux', 'ScaredyBat-linux-x86_64.AppImage');
 const run = (cmd, args, opts) => execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], ...opts }).toString();
 
 for (const f of [path.join(HERE, 'www', 'index.html'), MAC, WIN, LINUX]) if (!fs.existsSync(f)) throw new Error(`missing ${f}`);
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scaredybat-'));   // (~1 GB of unpacked apps, removed on exit)
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scaredybat-'));   // (one unpacked app at a time, ~550 MB; removed on exit)
 process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
+const { version } = JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf8'));
 
 // ---- app.asar ----
 const app = path.join(tmp, 'app');
@@ -31,24 +32,29 @@ fs.cpSync(path.join(HERE, 'www'), path.join(app, 'www'), { recursive: true, filt
 const ASAR = path.join(tmp, 'app.asar');
 await asar.createPackage(app, ASAR);
 const hash = createHash('sha256').update(asar.getRawHeader(ASAR).headerString).digest('hex');   // (Electron's asar integrity)
-console.log(`app.asar ${(fs.statSync(ASAR).size / 1e6).toFixed(1)} MB, sha256 header ${hash}`);
+console.log(`version ${version}, app.asar ${(fs.statSync(ASAR).size / 1e6).toFixed(1)} MB, sha256 header ${hash}`);
 
-// ---- macOS: new asar + its integrity hash in Info.plist, ad-hoc signature again ----
+// ---- macOS: new asar + its integrity hash and the version in Info.plist, ad-hoc signature again ----
 {
   const dir = path.join(tmp, 'mac');
   run('ditto', ['-x', '-k', MAC, dir]);
   const appDir = path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.app')));
   const C = path.join(appDir, 'Contents');
-  run('/usr/libexec/PlistBuddy', ['-c', `Set :ElectronAsarIntegrity:Resources/app.asar:hash ${hash}`, path.join(C, 'Info.plist')]);
+  const set = (plist, key, value) => run('/usr/libexec/PlistBuddy', ['-c', `Set :${key} ${value}`, plist]);
+  // (the universal build put the hash into the plists of the helper apps and frameworks too; the helpers also carry the game's version)
+  for (const f of run('find', [appDir, '-name', 'Info.plist']).trim().split('\n')) set(f, 'ElectronAsarIntegrity:Resources/app.asar:hash', hash);
+  set(path.join(C, 'Info.plist'), 'CFBundleShortVersionString', version);
+  for (const a of [appDir, ...fs.readdirSync(path.join(C, 'Frameworks')).filter((f) => f.endsWith('.app')).map((f) => path.join(C, 'Frameworks', f))]) set(path.join(a, 'Contents', 'Info.plist'), 'CFBundleVersion', version);
   fs.copyFileSync(ASAR, path.join(C, 'Resources', 'app.asar'));
   run('codesign', ['--force', '--deep', '--sign', '-', appDir]);
   run('codesign', ['--verify', '--deep', '--strict', appDir]);
   fs.rmSync(`${MAC}.new`, { force: true });
   run('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', appDir, `${MAC}.new`]);
   fs.renameSync(`${MAC}.new`, MAC);
+  fs.rmSync(dir, { recursive: true });
 }
 
-// ---- Windows: new asar + its integrity hash in the exe (resedit, no Wine); icon and version info stay ----
+// ---- Windows: new asar + its integrity hash and the version in the exe (resedit, no Wine); the icon stays ----
 {
   const dir = path.join(tmp, 'win');
   run('unzip', ['-q', WIN, '-d', dir]);
@@ -57,18 +63,21 @@ console.log(`app.asar ${(fs.statSync(ASAR).size / 1e6).toFixed(1)} MB, sha256 he
   const nt = R.NtExecutable.from(fs.readFileSync(exe), { ignoreCert: true });
   const res = R.NtExecutableResource.from(nt);
   const integrity = res.entries.find((e) => e.type === 'INTEGRITY' && e.id === 'ELECTRONASAR');
-  if (integrity) {
-    integrity.bin = new TextEncoder().encode(JSON.stringify([{ file: 'resources\\app.asar', alg: 'SHA256', value: hash }])).buffer;
-    res.outputResource(nt);
-    fs.writeFileSync(exe, Buffer.from(nt.generate()));
-  }
+  if (integrity) integrity.bin = new TextEncoder().encode(JSON.stringify([{ file: 'resources\\app.asar', alg: 'SHA256', value: hash }])).buffer;
+  const vi = R.Resource.VersionInfo.fromEntries(res.entries)[0], v = version.split('.').map(Number);
+  vi.setFileVersion(v[0], v[1], v[2], 0, 1033);
+  vi.setProductVersion(v[0], v[1], v[2], 0, 1033);
+  vi.outputToResourceEntries(res.entries);
+  res.outputResource(nt);
+  fs.writeFileSync(exe, Buffer.from(nt.generate()));
   fs.copyFileSync(ASAR, path.join(dir, 'resources', 'app.asar'));
   fs.rmSync(`${WIN}.new`, { force: true });
   run('zip', ['-r', '-9', '-X', '-q', `${WIN}.new`, '.'], { cwd: dir });
   fs.renameSync(`${WIN}.new`, WIN);
+  fs.rmSync(dir, { recursive: true });
 }
 
-// ---- Linux: AppImage = the existing runtime + a new squashfs with the new asar ----
+// ---- Linux: AppImage = the existing runtime + a new squashfs with the new asar and the version in the .desktop file ----
 {
   const head = Buffer.alloc(64), magic = Buffer.alloc(4);
   const fd = fs.openSync(LINUX, 'r'); fs.readSync(fd, head, 0, 64, 0);
@@ -79,6 +88,8 @@ console.log(`app.asar ${(fs.statSync(ASAR).size / 1e6).toFixed(1)} MB, sha256 he
   const dir = path.join(tmp, 'linux');
   run('unsquashfs', ['-q', '-o', String(size), '-d', dir, LINUX]);
   fs.copyFileSync(ASAR, path.join(dir, 'resources', 'app.asar'));
+  const desktop = path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.desktop')));
+  fs.writeFileSync(desktop, fs.readFileSync(desktop, 'utf8').replace(/^X-AppImage-Version=.*$/m, `X-AppImage-Version=${version}`));
   const sq = path.join(tmp, 'app.squashfs');
   run('mksquashfs', [dir, sq, '-all-root', '-noappend', '-comp', 'gzip', '-b', '131072', '-no-fragments', '-no-xattrs', '-quiet']);
   fs.writeFileSync(`${LINUX}.new`, runtime);
