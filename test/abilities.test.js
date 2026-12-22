@@ -172,3 +172,13 @@ test("only Tiny goes into a web pit and climbs out; the others stop at its edge"
     assert.strictEqual(m.f.wait, "gap");
   }
 });
+
+test("Dusty called home from far away glides, never faster than her top speed, and is home in about a second", () => {
+  const w = new SB.World(SB.LEVELS[19]), n = w.L.nest, d = w.friends.find((f) => f.kind === "dusty");
+  Object.assign(w.bat, { x: n.x, y: n.y - 200 });
+  Object.assign(d, { found: true, state: "line", joined: 0, x: n.x + 150, y: n.y - 520 });
+  let top = 0, t = 0;
+  while (d.state === "line" && t < 3) { const x = d.x, y = d.y; w.step(1 / 60, {}); t += 1 / 60; top = Math.max(top, Math.hypot(d.x - x, d.y - y) * 60); }
+  assert.ok(top <= SB.C.FLY + 1, `top speed ${Math.round(top)} px/s`);
+  assert.ok(t > 0.7 && t < 1.5, `home after ${t.toFixed(2)} s`);
+});
