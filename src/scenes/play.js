@@ -459,7 +459,8 @@ const nestFront = (scene) => {
     update(time, delta) {
       const w = this.w, cam = this.cameras.main;
       this.freezeT -= delta / 1000; // a short hit-stop after a bump: the world holds still for a blink
-      if (this.started && !this.overlay && !w.done && !(this.freezeT > 0)) {
+      // (once the cave is cleared the world runs on until its last ping has faded, also behind the card)
+      if (this.started && (!this.overlay || (w.done && w.pings.length)) && !(this.freezeT > 0)) {
         this.acc = Math.min(this.acc + delta / 1000, 0.1);
         while (this.acc >= DT) {
           this.acc -= DT;

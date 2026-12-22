@@ -239,8 +239,10 @@
     }
 
     step(dt, it = {}) {
-      if (this.done) return;
       this.t += dt;
+      // the cave is cleared: nothing counts any more, but the world does not freeze. Pings roll out and fade, drops land
+      // and Pip glides to a stop
+      if (this.done) { this.stepBat(dt, {}); this.stepPings(); this.stepHazards(dt); this.stepFireflies(dt); return; }
       this.pingCD = Math.max(0, this.pingCD - dt);
       if (this.pingsLeft < this.pingsMax) {
         if ((this.recharge += dt) >= C.RECHARGE) { this.recharge = 0; this.pingsLeft++; this.events.push({ type: "recharge" }); }
@@ -348,7 +350,7 @@
       const b = this.bat;
       let hit = null; // one bump per step, after every hazard has moved (an early return froze the rest while Pip blinked)
       for (const s of this.stal) {
-        if (s.state === "hang" && Math.abs(b.x - s.x) < T * 0.9 && b.y > s.y0 && b.y - s.y0 < C.STAL_REACH * T && this.clearBelow(s, b.y)) {
+        if (s.state === "hang" && !this.done && Math.abs(b.x - s.x) < T * 0.9 && b.y > s.y0 && b.y - s.y0 < C.STAL_REACH * T && this.clearBelow(s, b.y)) {
           s.state = "shake"; s.timer = C.STAL_SHAKE;
           this.events.push({ type: "shake", x: s.x, y: s.y0 });
         } else if (s.state === "shake" && (s.timer -= dt) <= 0) s.state = "fall";
@@ -397,7 +399,7 @@
 
     bump(why) {
       const b = this.bat;
-      if (b.invuln > 0) return;
+      if (b.invuln > 0 || this.done) return;
       this.bumps++;
       const line = this.line();
       const lost = line[line.length - 1];

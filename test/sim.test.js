@@ -118,3 +118,17 @@ test("every level has 3 gems, and at least 8 levels hide one behind a secret wal
   for (const def of SB.LEVELS) assert.strictEqual(SB.parseLevel(def).gems.length, 3, def.name);
   assert.ok(SB.LEVELS.filter((d) => SB.parseLevel(d).secrets.length).length >= 8);
 });
+
+test("the last friend home does not freeze a ping: it rolls out and fades, and nothing counts any more", () => {
+  const w = new SB.World(SB.LEVELS[19]), n = w.L.nest;
+  Object.assign(w.bat, { x: n.x, y: n.y - 150 });
+  w.friends.forEach((f, i) => Object.assign(f, { found: true, state: "line", joined: i, x: n.x, y: n.y - SB.C.F_HH }));
+  w.step(DT, { ping: true });
+  assert.ok(w.done && w.pings.length === 1, "cleared while the ping is out");
+  const r0 = w.pingRadius(w.pings[0]), stars = w.stars, s = w.spiders[0];
+  for (let i = 0; i < 20; i++) w.step(DT, { ping: true });
+  assert.ok(w.pings.length === 1 && w.pingRadius(w.pings[0]) > r0 + 200, "the ring grows, and no new ping starts");
+  for (let i = 0; i < 120; i++) { Object.assign(w.bat, { x: s.x, y: s.y }); w.step(DT, {}); }
+  assert.strictEqual(w.pings.length, 0, "and is gone after its time");
+  assert.deepStrictEqual([w.bumps, w.stars, w.line().length], [0, stars, 0], "a spider does not bump him any more");
+});
