@@ -10,7 +10,7 @@
     STEER_SPEED: 250, STEER_ACC: 1400, STOP: 1100,
     PING_R: 340, PING_GROW: 0.3, PING_FADE: 1.8, REVEAL_HOLD: 4,
     BAT_HW: 19, BAT_HH: 13, F_HW: 13, F_HH: 13,
-    WALK: 165, HOP: 390, GAP: 64, JOIN: 110,
+    WALK: 165, FLY: 360, HOP: 390, GAP: 64, JOIN: 110,
     NEST_CALL: 240, NEST_HW: 58, NEST_H: 46, NEST_BOWL: 40, NEST_FLOOR: 12, CAP_TOP: 7, CAP_BOT: 21, BAT_FEET: 6, GEM_SINK: 10, GEM_H: 40, MUSH_R: 75, INVULN: 1.2,
     STAL_SHAKE: 0.55, STAL_REACH: 7, STAL_REGROW: 7,
     SPIDER_R: 16, SPIDER_SPEED: 1.5,
@@ -597,12 +597,13 @@
       this.events.push({ type: "dig", id: f.id, x: (c + 0.5) * T, y: (feet + 0.5) * T });
     }
 
-    // flyer: glides after its trail point, no gravity
+    // flyer: glides after its trail point (slower as it gets close), no gravity. FLY is its top speed on the screen; more
+    // than 600 px away (after a bump took Pip back to a mushroom) it is out of sight and catches up faster
     fly(f, p, dt) {
-      const k = Math.min(1, dt * 4);
-      f.vx = (p.x - f.x) * 4;
-      f.x += (p.x - f.x) * k;
-      f.y += (p.y - f.y) * k;
+      const dx = p.x - f.x, dy = p.y - f.y, d = Math.hypot(dx, dy) || 1, k = Math.min(4, (C.FLY + 4 * Math.max(0, d - 600)) / d);
+      f.vx = dx * k;
+      f.x += dx * k * dt;
+      f.y += dy * k * dt;
     }
 
     stepFireflies(dt) {
