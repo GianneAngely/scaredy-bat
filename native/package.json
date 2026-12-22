@@ -2,7 +2,7 @@
   "name": "scaredy-bat",
   "productName": "Scaredy Bat",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Scaredy Bat: a cozy cave puzzle game.",
   "author": "Gianne Angely",
   "main": "main.cjs",
