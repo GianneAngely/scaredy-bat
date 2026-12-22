@@ -757,6 +757,7 @@ const nestFront = (scene) => {
       // over the nest's bowl and below its top he is in the bowl: behind its front rim and behind the friends there (a
       // cuddle); anywhere else in front
       { const nb = this.nestBack; this.bat.setDepth(Math.abs(b.x - nb.x) < nb.displayWidth * LIP.a && b.y + SB.C.BAT_HH + SB.C.BAT_FEET > nb.y - nb.displayHeight * nb.originY ? 4.25 : 30); }
+      this.halo.setDepth(this.bat.depth <= 5 ? 4.2 : 29); // (his soft light stays behind him, in the bowl too)
       const art = this.solidArt(true), artNoNest = this.solidArt(false);
       if (this.bat.depth <= 5) this.nudges.pip = [0, 0]; // (in the bowl the nest hides the ground)
       else if (!this.nudge(this.bat, "pip", ALL_DIRS, art)) {
