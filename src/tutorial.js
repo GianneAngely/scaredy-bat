@@ -55,7 +55,11 @@
       skip.setScale(Math.max(0.9, u));
       const sk = SB.box(skip), own = x1 - x0 < 440;
       if (own) { x0 = G.s; x1 = W - G.s; }
-      text.setWordWrapWidth(Math.min(700, x1 - x0 - sk.width - G.xs - 2 * pad) / u);
+      let wrap = Math.min(700, x1 - x0 - sk.width - G.xs - 2 * pad) / u;
+      text.setWordWrapWidth(wrap);
+      // (two lines of about the same length, never one word alone on the second)
+      const lines = text.getWrappedText().length;
+      if (lines > 1) { while (wrap > 120 && text.setWordWrapWidth(wrap - 10).getWrappedText().length === lines) wrap -= 10; text.setWordWrapWidth(wrap); }
       const b = text.getBounds(), h = b.height + 2 * pad, w2 = b.width + 2 * pad, tot = w2 + G.xs + sk.width;
       const left = Math.max(x0, Math.min(x1 - tot, (W - tot) / 2)), cy = own ? rowBottom + G.xs + h / 2 : Math.max(y, G.xs + h / 2);
       const src = card.texture.getSourceImage(), k = sk.height / src.height;
