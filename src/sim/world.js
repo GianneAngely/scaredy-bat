@@ -603,7 +603,7 @@
     // than 600 px away (after a bump took Pip back to a mushroom) it is out of sight and catches up faster
     fly(f, p, dt) {
       const dx = p.x - f.x, dy = p.y - f.y, d = Math.hypot(dx, dy) || 1, k = Math.min(4, (C.FLY + 4 * Math.max(0, d - 600)) / d);
-      f.vx = dx * k;
+      f.vx = dx * k; f.vy = dy * k;
       f.x += dx * k * dt;
       f.y += dy * k * dt;
     }
